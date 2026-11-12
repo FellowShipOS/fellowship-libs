@@ -148,6 +148,7 @@ pub fn key_code(name: &str) -> Option<u32> {
         "m" => 50,
         "alt" => 56,
         "space" => 57,
+        "print" | "printscreen" => 99,
         "up" => 103,
         "left" => 105,
         "right" => 106,
