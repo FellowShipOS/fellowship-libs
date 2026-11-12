@@ -1,0 +1,170 @@
+//! fellowship-msg: talk to a running FellowshipOS compositor.
+//!
+//! Usage:
+//!   fellowship-msg [--socket PATH] windows | layers | shell-status
+//!   fellowship-msg move X Y
+//!   fellowship-msg click [left|right|middle] [X Y]
+//!   fellowship-msg drag [left|right] X1 Y1 X2 Y2 [--hold KEY]
+//!   fellowship-msg key COMBO            e.g. alt+h, alt+shift+right
+//!   fellowship-msg screenshot PATH
+//!   fellowship-msg spawn COMMAND...
+//!   fellowship-msg restart-shell
+
+use std::path::{Path, PathBuf};
+use std::thread::sleep;
+use std::time::Duration;
+
+use anyhow::{Context, bail};
+use fellowship_ipc::{Request, Response, SOCKET_ENV, button_code, key_code, send, socket_path};
+
+fn main() {
+    if let Err(err) = run() {
+        eprintln!("fellowship-msg: {err:#}");
+        std::process::exit(1);
+    }
+}
+
+fn find_socket() -> anyhow::Result<PathBuf> {
+    if let Some(path) = std::env::var_os(SOCKET_ENV) {
+        return Ok(PathBuf::from(path));
+    }
+    // Outside the session WAYLAND_DISPLAY points at the host desktop, so look
+    // for a compositor socket first.
+    let dir = std::env::var_os("XDG_RUNTIME_DIR")
+        .map(PathBuf::from)
+        .unwrap_or_else(std::env::temp_dir);
+    let found: Vec<PathBuf> = std::fs::read_dir(&dir)?
+        .filter_map(|e| e.ok().map(|e| e.path()))
+        .filter(|p| {
+            p.file_name()
+                .and_then(|n| n.to_str())
+                .is_some_and(|n| n.starts_with("fellowship-") && n.ends_with(".sock"))
+        })
+        .collect();
+    match found.len() {
+        1 => Ok(found[0].clone()),
+        0 => {
+            let display = std::env::var("WAYLAND_DISPLAY").context("no compositor socket found")?;
+            Ok(socket_path(&display))
+        }
+        _ => bail!("several compositors are running; pass --socket (found {found:?})"),
+    }
+}
+
+fn expect_ok(response: Response) -> anyhow::Result<()> {
+    match response {
+        Response::Ok => Ok(()),
+        Response::Error { message } => bail!(message),
+        other => bail!("unexpected answer: {other:?}"),
+    }
+}
+
+fn key(socket: &Path, code: u32, pressed: bool) -> anyhow::Result<()> {
+    expect_ok(send(socket, &Request::Key { code, pressed })?)
+}
+
+fn button(socket: &Path, button: u32, pressed: bool) -> anyhow::Result<()> {
+    expect_ok(send(socket, &Request::Button { button, pressed })?)
+}
+
+fn pointer(socket: &Path, x: f64, y: f64) -> anyhow::Result<()> {
+    expect_ok(send(socket, &Request::PointerMove { x, y })?)
+}
+
+fn num(arg: Option<&String>) -> anyhow::Result<f64> {
+    Ok(arg.context("missing number")?.parse()?)
+}
+
+fn run() -> anyhow::Result<()> {
+    let mut args: Vec<String> = std::env::args().skip(1).collect();
+    let socket = if args.first().map(String::as_str) == Some("--socket") {
+        args.remove(0);
+        PathBuf::from(args.remove(0))
+    } else {
+        find_socket()?
+    };
+    let Some(command) = args.first().cloned() else {
+        bail!("missing command; see the top of fellowship-msg.rs for usage");
+    };
+    let rest = &args[1..];
+
+    match command.as_str() {
+        "windows" | "layers" | "shell-status" => {
+            let request = match command.as_str() {
+                "windows" => Request::Windows,
+                "layers" => Request::Layers,
+                _ => Request::ShellStatus,
+            };
+            let response = send(&socket, &request)?;
+            println!("{}", serde_json::to_string_pretty(&response)?);
+        }
+        "move" => pointer(&socket, num(rest.first())?, num(rest.get(1))?)?,
+        "click" => {
+            let name = rest.first().map(String::as_str).unwrap_or("left");
+            let code = button_code(name).context("unknown button")?;
+            if rest.len() >= 3 {
+                pointer(&socket, num(rest.get(1))?, num(rest.get(2))?)?;
+                sleep(Duration::from_millis(30));
+            }
+            button(&socket, code, true)?;
+            sleep(Duration::from_millis(30));
+            button(&socket, code, false)?;
+        }
+        "drag" => {
+            let code = button_code(&rest[0]).context("unknown button")?;
+            let (x1, y1, x2, y2) = (
+                num(rest.get(1))?,
+                num(rest.get(2))?,
+                num(rest.get(3))?,
+                num(rest.get(4))?,
+            );
+            let hold = match rest.get(5).map(String::as_str) {
+                Some("--hold") => Some(key_code(&rest[6]).context("unknown key")?),
+                _ => None,
+            };
+            if let Some(k) = hold {
+                key(&socket, k, true)?;
+            }
+            pointer(&socket, x1, y1)?;
+            sleep(Duration::from_millis(30));
+            button(&socket, code, true)?;
+            let steps = 20;
+            for i in 1..=steps {
+                let t = i as f64 / steps as f64;
+                pointer(&socket, x1 + (x2 - x1) * t, y1 + (y2 - y1) * t)?;
+                sleep(Duration::from_millis(16));
+            }
+            button(&socket, code, false)?;
+            if let Some(k) = hold {
+                key(&socket, k, false)?;
+            }
+        }
+        "key" => {
+            let combo = rest.first().context("missing key combination")?;
+            let codes = combo
+                .split('+')
+                .map(|k| key_code(k).with_context(|| format!("unknown key {k}")))
+                .collect::<anyhow::Result<Vec<_>>>()?;
+            for &c in &codes {
+                key(&socket, c, true)?;
+                sleep(Duration::from_millis(10));
+            }
+            for &c in codes.iter().rev() {
+                key(&socket, c, false)?;
+                sleep(Duration::from_millis(10));
+            }
+        }
+        "screenshot" => {
+            let path = rest.first().context("missing path")?;
+            let path = std::path::absolute(path)?;
+            expect_ok(send(
+                &socket,
+                &Request::Screenshot { path: path.display().to_string() },
+            )?)?;
+        }
+        "spawn" => expect_ok(send(&socket, &Request::Spawn { command: rest.join(" ") })?)?,
+        "restart-shell" => expect_ok(send(&socket, &Request::RestartShell)?)?,
+        other => bail!("unknown command {other}"),
+    }
+    Ok(())
+}

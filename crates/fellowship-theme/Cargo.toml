@@ -1,0 +1,7 @@
+[package]
+name = "fellowship-theme"
+description = "FellowshipOS colours and wallpapers, shared by the compositor and the shell"
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
