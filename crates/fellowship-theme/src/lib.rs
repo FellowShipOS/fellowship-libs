@@ -220,6 +220,9 @@ fn err(msg: impl Into<String>) -> Error {
     Error(msg.into())
 }
 
+/// A copy of fellowshipos/themes/fellowship.toml, for `Theme::builtin`.
+const BUILTIN_FELLOWSHIP: &str = include_str!("../../../assets/themes/fellowship.toml");
+
 fn is_dark_only(name: &str) -> bool {
     name.starts_with("bar") || name.starts_with("tile")
 }
@@ -232,14 +235,27 @@ impl Theme {
             .ok_or_else(|| err(format!("{}: not a theme file name", path.display())))?
             .to_string();
         let text = std::fs::read_to_string(path).map_err(|e| err(format!("{}: {e}", path.display())))?;
-        let file: ThemeFile = toml::from_str(&text).map_err(|e| err(format!("{}: {e}", path.display())))?;
+        let dir = path.parent().map(Path::to_path_buf).unwrap_or_default();
+        Self::parse(&text, id, dir).map_err(|e| err(format!("{}: {e}", path.display())))
+    }
+
+    /// Fellowship as built into the program: what is drawn when no theme file
+    /// can be read at all, so a missing or broken theme folder costs the
+    /// wallpaper, not the session. A test keeps it the same as the shared file.
+    pub fn builtin() -> Theme {
+        Self::parse(BUILTIN_FELLOWSHIP, "fellowship".into(), themes_dir())
+            .expect("the built-in Fellowship theme is checked by the tests")
+    }
+
+    fn parse(text: &str, id: String, dir: PathBuf) -> Result<Theme, Error> {
+        let file: ThemeFile = toml::from_str(text).map_err(|e| err(e.to_string()))?;
         let theme = Theme {
             name: file.name.clone().unwrap_or_else(|| id.clone()),
             order: file.order.unwrap_or(99),
             id,
             dark: file.dark,
             light: file.light,
-            dir: path.parent().map(Path::to_path_buf).unwrap_or_default(),
+            dir,
         };
         // Check everything once, so a broken file fails here, not mid-draw.
         theme.try_colours(Mode::Dark)?;
@@ -399,7 +415,8 @@ pub fn chosen_id() -> String {
 }
 
 /// The session's theme, loaded once. Falls back to Fellowship if the chosen
-/// one is missing or broken; the error says why, for the log.
+/// one is missing or broken, and to the built-in copy of Fellowship if the
+/// theme folder has none either; the message says why, for the log.
 pub fn current() -> &'static (Theme, Option<String>) {
     static CURRENT: OnceLock<(Theme, Option<String>)> = OnceLock::new();
     CURRENT.get_or_init(|| {
@@ -408,10 +425,16 @@ pub fn current() -> &'static (Theme, Option<String>) {
         match Theme::load(&dir.join(format!("{id}.toml"))) {
             Ok(theme) => (theme, None),
             Err(why) => {
-                let fallback = Theme::load(&dir.join("fellowship.toml")).unwrap_or_else(|e| {
-                    panic!("no usable theme: {why}; and the default failed too: {e}")
-                });
-                (fallback, Some(format!("theme {id} unusable, using Fellowship: {why}")))
+                match Theme::load(&dir.join("fellowship.toml")) {
+                    Ok(fallback) => (fallback, Some(format!("theme {id} unusable, using Fellowship: {why}"))),
+                    Err(also) => (
+                        Theme::builtin(),
+                        Some(format!(
+                            "theme {id} unusable ({why}), and so is the Fellowship file ({also}); \
+                             using the built-in Fellowship colours"
+                        )),
+                    ),
+                }
             }
         }
     })
@@ -481,6 +504,22 @@ mod tests {
         let s = themes.into_iter().find(|t| t.id == "silverwater").unwrap();
         let d = s.colours(Mode::Dark);
         assert_eq!(d.raised.hex(), Rgb(0x24, 0x3c, 0x50).mix(Rgb(0xe9, 0xf3, 0xfa), 0.09).hex());
+    }
+
+    #[test]
+    fn the_built_in_fellowship_reads_and_matches_the_shared_file() {
+        let builtin = Theme::builtin();
+        assert_eq!(builtin.id, "fellowship");
+        let shared = themes_dir().join("fellowship.toml");
+        let Ok(text) = std::fs::read_to_string(&shared) else {
+            eprintln!("no theme files at {}, skipping the comparison", shared.display());
+            return;
+        };
+        assert_eq!(
+            text, BUILTIN_FELLOWSHIP,
+            "assets/themes/fellowship.toml has drifted from {}; copy it over",
+            shared.display()
+        );
     }
 
     #[test]
