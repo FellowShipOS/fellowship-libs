@@ -384,10 +384,9 @@ pub fn all(dir: &Path) -> Result<Vec<Theme>, Error> {
 /// The theme chosen for this session: `FELLOWSHIP_THEME`, else the name in
 /// `~/.config/fellowship/theme`, else Fellowship.
 pub fn chosen_id() -> String {
-    if let Ok(id) = std::env::var("FELLOWSHIP_THEME") {
-        if !id.trim().is_empty() {
-            return id.trim().to_string();
-        }
+    let from_env = std::env::var("FELLOWSHIP_THEME").unwrap_or_default();
+    if !from_env.trim().is_empty() {
+        return from_env.trim().to_string();
     }
     let config = std::env::var_os("XDG_CONFIG_HOME")
         .map(PathBuf::from)
