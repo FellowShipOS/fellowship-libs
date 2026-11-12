@@ -67,6 +67,8 @@ pub struct WindowInfo {
     pub height: i32,
     pub focused: bool,
     pub minimized: bool,
+    pub maximized: bool,
+    pub fullscreen: bool,
     /// Position in the stack, 0 = bottom. Minimized windows have none.
     pub stack: Option<usize>,
 }
