@@ -1,7 +1,9 @@
 [package]
 name = "fellowship-theme"
-description = "FellowshipOS colours and wallpapers, shared by the compositor and the shell"
+description = "FellowshipOS themes, read from the shared theme files in fellowshipos/themes"
 version.workspace = true
 edition.workspace = true
 
 [dependencies]
+serde.workspace = true
+toml = "1.2"
