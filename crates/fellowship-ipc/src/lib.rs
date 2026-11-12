@@ -38,6 +38,8 @@ pub enum Request {
     Key { code: u32, pressed: bool },
     /// Save the next frame as a PNG.
     Screenshot { path: String },
+    /// The keyboard layouts on offer, and the one in use.
+    Keyboard,
     /// Start a program inside the session.
     Spawn { command: String },
     /// Stop the shell and start it again.
@@ -54,6 +56,7 @@ pub enum Response {
     Windows { windows: Vec<WindowInfo> },
     Layers { layers: Vec<LayerInfo> },
     Shell { running: bool, pid: Option<u32>, restarts: u32 },
+    Keyboard { layouts: Vec<String>, active: Option<String> },
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

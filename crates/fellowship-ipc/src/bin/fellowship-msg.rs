@@ -1,7 +1,7 @@
 //! fellowship-msg: talk to a running FellowshipOS compositor.
 //!
 //! Usage:
-//!   fellowship-msg [--socket PATH] windows | layers | shell-status
+//!   fellowship-msg [--socket PATH] windows | layers | shell-status | keyboard
 //!   fellowship-msg move X Y
 //!   fellowship-msg click [left|right|middle] [X Y]
 //!   fellowship-msg drag [left|right] X1 Y1 X2 Y2 [--hold KEY]
@@ -91,10 +91,11 @@ fn run() -> anyhow::Result<()> {
     let rest = &args[1..];
 
     match command.as_str() {
-        "windows" | "layers" | "shell-status" => {
+        "windows" | "layers" | "shell-status" | "keyboard" => {
             let request = match command.as_str() {
                 "windows" => Request::Windows,
                 "layers" => Request::Layers,
+                "keyboard" => Request::Keyboard,
                 _ => Request::ShellStatus,
             };
             let response = send(&socket, &request)?;
