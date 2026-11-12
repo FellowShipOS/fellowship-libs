@@ -6,6 +6,8 @@
 //!   fellowship-msg click [left|right|middle] [X Y]
 //!   fellowship-msg drag [left|right] X1 Y1 X2 Y2 [--hold KEY]
 //!   fellowship-msg key COMBO            e.g. alt+h, alt+shift+right
+//!   fellowship-msg keydown COMBO        hold keys down without letting go
+//!   fellowship-msg keyup COMBO          let them go
 //!   fellowship-msg screenshot PATH
 //!   fellowship-msg spawn COMMAND...
 //!   fellowship-msg restart-shell
@@ -152,6 +154,14 @@ fn run() -> anyhow::Result<()> {
             for &c in codes.iter().rev() {
                 key(&socket, c, false)?;
                 sleep(Duration::from_millis(10));
+            }
+        }
+        "keydown" | "keyup" => {
+            let combo = rest.first().context("missing key combination")?;
+            let pressed = command == "keydown";
+            for name in combo.split('+') {
+                let code = key_code(name).with_context(|| format!("unknown key {name}"))?;
+                key(&socket, code, pressed)?;
             }
         }
         "screenshot" => {
