@@ -11,6 +11,7 @@
 //!   fellowship-msg screenshot PATH
 //!   fellowship-msg spawn COMMAND...
 //!   fellowship-msg restart-shell
+//!   fellowship-msg log-out
 
 use std::path::{Path, PathBuf};
 use std::thread::sleep;
@@ -175,6 +176,7 @@ fn run() -> anyhow::Result<()> {
         }
         "spawn" => expect_ok(send(&socket, &Request::Spawn { command: rest.join(" ") })?)?,
         "restart-shell" => expect_ok(send(&socket, &Request::RestartShell)?)?,
+        "log-out" => expect_ok(send(&socket, &Request::LogOut)?)?,
         other => bail!("unknown command {other}"),
     }
     Ok(())

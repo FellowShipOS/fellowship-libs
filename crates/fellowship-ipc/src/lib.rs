@@ -46,6 +46,8 @@ pub enum Request {
     RestartShell,
     /// Whether the shell is running, and its process id.
     ShellStatus,
+    /// End the session: every app is closed with it.
+    LogOut,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
