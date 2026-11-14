@@ -12,6 +12,8 @@ use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
 
+pub mod volume;
+
 /// The environment variable the compositor sets for its children.
 pub const SOCKET_ENV: &str = "FELLOWSHIP_SOCKET";
 
@@ -49,6 +51,10 @@ pub enum ShellRequest {
         minimized: bool,
         always_on_top: bool,
     },
+    /// The volume keys changed the sound level; show it on screen. The
+    /// numbers are what PipeWire reports after the change, not what the
+    /// key asked for.
+    VolumeOsd { percent: u32, muted: bool },
 }
 
 /// A window action the shell asks the compositor to perform, from a title-bar
@@ -212,6 +218,9 @@ pub fn key_code(name: &str) -> Option<u32> {
         "alt" => 56,
         "space" => 57,
         "print" | "printscreen" => 99,
+        "mute" | "volumemute" => 113,
+        "volumedown" => 114,
+        "volumeup" => 115,
         "up" => 103,
         "left" => 105,
         "right" => 106,
