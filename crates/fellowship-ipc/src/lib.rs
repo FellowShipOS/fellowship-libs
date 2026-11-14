@@ -23,6 +23,51 @@ pub fn socket_path(wayland_display: &str) -> PathBuf {
     dir.join(format!("fellowship-{wayland_display}.sock"))
 }
 
+/// The socket the *shell* listens on, for requests from the compositor (open
+/// the launcher, show a title-bar menu). The reverse of `socket_path`: the
+/// compositor connects, the shell accepts.
+pub fn shell_socket_path(wayland_display: &str) -> PathBuf {
+    let dir = std::env::var_os("XDG_RUNTIME_DIR")
+        .map(PathBuf::from)
+        .unwrap_or_else(std::env::temp_dir);
+    dir.join(format!("fellowship-shell-{wayland_display}.sock"))
+}
+
+/// A request from the compositor to the shell, over `shell_socket_path`.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(tag = "request", rename_all = "kebab-case")]
+pub enum ShellRequest {
+    /// Open (or close) the launcher — a lone Super tap.
+    OpenLauncher,
+    /// Show the title-bar menu of a window at a point in desktop coordinates.
+    TitlebarMenu {
+        id: u64,
+        x: i32,
+        y: i32,
+        title: String,
+        maximized: bool,
+        minimized: bool,
+        always_on_top: bool,
+    },
+}
+
+/// A window action the shell asks the compositor to perform, from a title-bar
+/// menu. Sent over the control socket as `Request::WindowAction`.
+#[derive(Debug, Clone, Copy, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum WindowAction {
+    Minimize,
+    ToggleMaximize,
+    ToggleAlwaysOnTop,
+    Close,
+}
+
+/// Parse a compositor→shell request from a line of JSON, so the shell does not
+/// need to depend on serde_json itself.
+pub fn parse_shell_request(line: &str) -> Option<ShellRequest> {
+    serde_json::from_str(line).ok()
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(tag = "request", rename_all = "kebab-case")]
 pub enum Request {
@@ -36,6 +81,10 @@ pub enum Request {
     Button { button: u32, pressed: bool },
     /// Press or release a key (Linux evdev code, e.g. 35 = H).
     Key { code: u32, pressed: bool },
+    /// The cursor the focused client last asked the compositor to show.
+    Cursor,
+    /// Frames asked for, and frames presented, since the session started.
+    Frames,
     /// Save the next frame as a PNG.
     Screenshot { path: String },
     /// The keyboard layouts on offer, and the one in use.
@@ -48,6 +97,8 @@ pub enum Request {
     ShellStatus,
     /// End the session: every app is closed with it.
     LogOut,
+    /// Perform a window action (from a title-bar menu).
+    WindowAction { id: u64, action: WindowAction },
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -59,6 +110,11 @@ pub enum Response {
     Layers { layers: Vec<LayerInfo> },
     Shell { running: bool, pid: Option<u32>, restarts: u32 },
     Keyboard { layouts: Vec<String>, active: Option<String> },
+    Cursor { shape: String },
+    /// `pointer` counts the redraws the pointer asked for (motion, cursor
+    /// shape), which a test can read on its own: other events repaint the
+    /// screen too, and they are not the pointer's doing.
+    Frames { redraws: u64, painted: u64, pointer: u64 },
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -66,6 +122,10 @@ pub struct WindowInfo {
     pub id: u64,
     pub title: String,
     pub app_id: String,
+    /// Whether the compositor draws this window's frame. A client that
+    /// decorates itself — Chrome does — has none, and its own title bar is
+    /// the only one on screen.
+    pub decorated: bool,
     pub x: i32,
     pub y: i32,
     pub width: i32,
@@ -74,6 +134,7 @@ pub struct WindowInfo {
     pub minimized: bool,
     pub maximized: bool,
     pub fullscreen: bool,
+    pub always_on_top: bool,
     /// Position in the stack, 0 = bottom. Minimized windows have none.
     pub stack: Option<usize>,
 }

@@ -2,6 +2,7 @@
 //!
 //! Usage:
 //!   fellowship-msg [--socket PATH] windows | layers | shell-status | keyboard
+//!   fellowship-msg [--socket PATH] cursor | frames
 //!   fellowship-msg move X Y
 //!   fellowship-msg click [left|right|middle] [X Y]
 //!   fellowship-msg drag [left|right] X1 Y1 X2 Y2 [--hold KEY]
@@ -92,11 +93,13 @@ fn run() -> anyhow::Result<()> {
     let rest = &args[1..];
 
     match command.as_str() {
-        "windows" | "layers" | "shell-status" | "keyboard" => {
+        "windows" | "layers" | "shell-status" | "keyboard" | "cursor" | "frames" => {
             let request = match command.as_str() {
                 "windows" => Request::Windows,
                 "layers" => Request::Layers,
                 "keyboard" => Request::Keyboard,
+                "cursor" => Request::Cursor,
+                "frames" => Request::Frames,
                 _ => Request::ShellStatus,
             };
             let response = send(&socket, &request)?;
@@ -115,7 +118,7 @@ fn run() -> anyhow::Result<()> {
             button(&socket, code, false)?;
         }
         "drag" => {
-            let code = button_code(&rest[0]).context("unknown button")?;
+            let code = button_code(rest.first().context("missing button")?).context("unknown button")?;
             let (x1, y1, x2, y2) = (
                 num(rest.get(1))?,
                 num(rest.get(2))?,
@@ -123,7 +126,7 @@ fn run() -> anyhow::Result<()> {
                 num(rest.get(4))?,
             );
             let hold = match rest.get(5).map(String::as_str) {
-                Some("--hold") => Some(key_code(&rest[6]).context("unknown key")?),
+                Some("--hold") => Some(key_code(rest.get(6).context("--hold needs a key")?).context("unknown key")?),
                 _ => None,
             };
             if let Some(k) = hold {
