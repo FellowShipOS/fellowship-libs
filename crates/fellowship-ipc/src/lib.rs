@@ -12,6 +12,7 @@ use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
 
+pub mod notifications;
 pub mod volume;
 
 /// The environment variable the compositor sets for its children.
