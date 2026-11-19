@@ -10,7 +10,7 @@
 use std::collections::BTreeMap;
 use std::fmt;
 use std::path::{Path, PathBuf};
-use std::sync::OnceLock;
+use std::sync::RwLock;
 
 use serde::Deserialize;
 
@@ -140,6 +140,11 @@ pub struct Colours {
     /// App icon tiles, dark in either mode.
     pub tile_top: Rgb,
     pub tile_bottom: Rgb,
+    /// Verdicts (a check passed, a warning, a failure), pulled toward the
+    /// accent and made readable on panel and window.
+    pub good: Rgb,
+    pub warning: Rgb,
+    pub bad: Rgb,
 }
 
 impl Colours {
@@ -166,6 +171,9 @@ impl Colours {
             "bar-accent" => &mut self.bar_accent,
             "tile-top" => &mut self.tile_top,
             "tile-bottom" => &mut self.tile_bottom,
+            "good" => &mut self.good,
+            "warning" => &mut self.warning,
+            "bad" => &mut self.bad,
             _ => return None,
         })
     }
@@ -176,7 +184,7 @@ impl Colours {
         [
             "desktop", "bg", "surface", "surface-sunk", "raised", "border", "text", "muted", "accent",
             "accent-text", "gold", "icon-label", "bar", "bar-text", "bar-muted", "bar-border", "bar-hover",
-            "bar-pressed", "bar-accent", "tile-top", "tile-bottom",
+            "bar-pressed", "bar-accent", "tile-top", "tile-bottom", "good", "warning", "bad",
         ]
         .into_iter()
         .map(|n| (n, *copy.slot(n).unwrap()))
@@ -184,8 +192,8 @@ impl Colours {
     }
 }
 
-/// Status colours. They don't change with the theme (the NAS keeps them in
-/// its stylesheet, not the theme files).
+/// Fellowship's own status colours, as Chris chose them. Other themes work
+/// theirs out from these and their accent (`Colours::good` and the rest).
 #[derive(Debug, Clone, Copy)]
 pub struct Status {
     pub good: Rgb,
@@ -304,7 +312,30 @@ impl Theme {
             bar_accent: daccent,
             tile_top: dpanel.mix(dtext, 0.12),
             tile_bottom: dpanel,
+            good: Rgb(0, 0, 0),
+            warning: Rgb(0, 0, 0),
+            bad: Rgb(0, 0, 0),
         };
+        // Status follows the theme (Chris, 2026-11-17): the anchors pulled
+        // toward the accent, good most and bad least, then made readable.
+        let (good, warning, bad) = if light {
+            (Rgb(0x3f, 0x7a, 0x46), Rgb(0x9a, 0x63, 0x16), Rgb(0xa8, 0x46, 0x3a))
+        } else {
+            (Rgb(0x86, 0xb8, 0x8a), Rgb(0xe0, 0xa4, 0x52), Rgb(0xd8, 0x76, 0x67))
+        };
+        let readable = |colour: Rgb| {
+            let mut out = colour;
+            for _ in 0..24 {
+                if out.contrast(panel) >= 4.5 && out.contrast(window) >= 4.5 {
+                    break;
+                }
+                out = out.mix(text, 0.08);
+            }
+            out
+        };
+        c.good = readable(good.mix(accent, 0.4));
+        c.warning = readable(warning.mix(accent, 0.3));
+        c.bad = readable(bad.mix(accent, 0.2));
 
         let mut pin = |table: Mode, name: &str, value: &str| -> Result<(), Error> {
             let rgb = Rgb::parse(value)
@@ -357,6 +388,9 @@ impl Theme {
                 ("accent text on accent", c.accent_text, c.accent),
                 ("taskbar text", c.bar_text, c.bar),
                 ("taskbar muted", c.bar_muted, c.bar),
+                ("good on panel", c.good, c.surface),
+                ("warning on panel", c.warning, c.surface),
+                ("bad on panel", c.bad, c.surface),
             ] {
                 let ratio = fg.contrast(bg);
                 if ratio < 4.5 {
@@ -400,44 +434,77 @@ pub fn all(dir: &Path) -> Result<Vec<Theme>, Error> {
 /// The theme chosen for this session: `FELLOWSHIP_THEME`, else the name in
 /// `~/.config/fellowship/theme`, else Fellowship.
 pub fn chosen_id() -> String {
-    let from_env = std::env::var("FELLOWSHIP_THEME").unwrap_or_default();
-    if !from_env.trim().is_empty() {
-        return from_env.trim().to_string();
+    if let Some(id) = env_override() {
+        return id;
     }
-    let config = std::env::var_os("XDG_CONFIG_HOME")
-        .map(PathBuf::from)
-        .or_else(|| std::env::var_os("HOME").map(|h| PathBuf::from(h).join(".config")));
-    config
-        .and_then(|c| std::fs::read_to_string(c.join("fellowship/theme")).ok())
+    choice_file()
+        .and_then(|f| std::fs::read_to_string(f).ok())
         .map(|s| s.trim().to_string())
         .filter(|s| !s.is_empty())
         .unwrap_or_else(|| "fellowship".to_string())
 }
 
-/// The session's theme, loaded once. Falls back to Fellowship if the chosen
-/// one is missing or broken, and to the built-in copy of Fellowship if the
-/// theme folder has none either; the message says why, for the log.
-pub fn current() -> &'static (Theme, Option<String>) {
-    static CURRENT: OnceLock<(Theme, Option<String>)> = OnceLock::new();
-    CURRENT.get_or_init(|| {
-        let dir = themes_dir();
-        let id = chosen_id();
-        match Theme::load(&dir.join(format!("{id}.toml"))) {
-            Ok(theme) => (theme, None),
-            Err(why) => {
-                match Theme::load(&dir.join("fellowship.toml")) {
-                    Ok(fallback) => (fallback, Some(format!("theme {id} unusable, using Fellowship: {why}"))),
-                    Err(also) => (
-                        Theme::builtin(),
-                        Some(format!(
-                            "theme {id} unusable ({why}), and so is the Fellowship file ({also}); \
-                             using the built-in Fellowship colours"
-                        )),
-                    ),
-                }
-            }
-        }
-    })
+/// The session's theme and, when the chosen one could not be used, why.
+pub type Current = std::sync::Arc<(Theme, Option<String>)>;
+
+fn current_cell() -> &'static RwLock<Option<Current>> {
+    static CURRENT: RwLock<Option<Current>> = RwLock::new(None);
+    &CURRENT
+}
+
+/// The session's theme, loaded on first use and again after [`reload`].
+/// Falls back to Fellowship if the chosen one is missing or broken, and to
+/// the built-in copy of Fellowship if the theme folder has none either; the
+/// message says why, for the log.
+pub fn current() -> Current {
+    if let Some(theme) = current_cell().read().unwrap_or_else(|e| e.into_inner()).as_ref() {
+        return theme.clone();
+    }
+    let mut cell = current_cell().write().unwrap_or_else(|e| e.into_inner());
+    cell.get_or_insert_with(|| std::sync::Arc::new(load_chosen())).clone()
+}
+
+/// Read the chosen theme again, after Settings changed it. Returns the theme
+/// now in use.
+pub fn reload() -> Current {
+    let fresh: Current = std::sync::Arc::new(load_chosen());
+    *current_cell().write().unwrap_or_else(|e| e.into_inner()) = Some(fresh.clone());
+    fresh
+}
+
+fn load_chosen() -> (Theme, Option<String>) {
+    let dir = themes_dir();
+    let id = chosen_id();
+    match Theme::load(&dir.join(format!("{id}.toml"))) {
+        Ok(theme) => (theme, None),
+        Err(why) => match Theme::load(&dir.join("fellowship.toml")) {
+            Ok(fallback) => (fallback, Some(format!("theme {id} unusable, using Fellowship: {why}"))),
+            Err(also) => (
+                Theme::builtin(),
+                Some(format!(
+                    "theme {id} unusable ({why}), and so is the Fellowship file ({also}); \
+                     using the built-in Fellowship colours"
+                )),
+            ),
+        },
+    }
+}
+
+/// The file that names the chosen theme: `~/.config/fellowship/theme`.
+pub fn choice_file() -> Option<PathBuf> {
+    config_home().map(|c| c.join("fellowship/theme"))
+}
+
+/// Whether `FELLOWSHIP_THEME` overrides the file for this session.
+pub fn env_override() -> Option<String> {
+    std::env::var("FELLOWSHIP_THEME").ok().map(|s| s.trim().to_string()).filter(|s| !s.is_empty())
+}
+
+fn config_home() -> Option<PathBuf> {
+    std::env::var_os("XDG_CONFIG_HOME")
+        .map(PathBuf::from)
+        .filter(|d| !d.as_os_str().is_empty())
+        .or_else(|| std::env::var_os("HOME").map(|h| PathBuf::from(h).join(".config")))
 }
 
 /// The FellowshipOS tree, used on the panel's Apps button. It belongs to the
@@ -504,6 +571,8 @@ mod tests {
         let s = themes.into_iter().find(|t| t.id == "silverwater").unwrap();
         let d = s.colours(Mode::Dark);
         assert_eq!(d.raised.hex(), Rgb(0x24, 0x3c, 0x50).mix(Rgb(0xe9, 0xf3, 0xfa), 0.09).hex());
+        // Status follows the theme, as themes.mjs works it out (2026-11-17).
+        assert_eq!((d.good.hex(), d.warning.hex(), d.bad.hex()), ("#8ebeaf".into(), "#cbaf7f".into(), "#d09794".into()));
     }
 
     #[test]

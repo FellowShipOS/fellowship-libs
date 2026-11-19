@@ -100,6 +100,9 @@ pub enum Request {
     Spawn { command: String },
     /// Stop the shell and start it again.
     RestartShell,
+    /// Read the chosen theme again and apply it: the window frames, the files
+    /// apps read their look from, and the shell (restarted, windows kept).
+    ReloadTheme,
     /// Whether the shell is running, and its process id.
     ShellStatus,
     /// End the session: every app is closed with it.
