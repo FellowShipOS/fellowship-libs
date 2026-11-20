@@ -56,6 +56,9 @@ pub enum ShellRequest {
     /// numbers are what PipeWire reports after the change, not what the
     /// key asked for.
     VolumeOsd { percent: u32, muted: bool },
+    /// The theme or the mode changed: read the colours again and fade the
+    /// new wallpaper in, without restarting.
+    ThemeChanged,
 }
 
 /// A window action the shell asks the compositor to perform, from a title-bar
