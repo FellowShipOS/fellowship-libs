@@ -14,6 +14,8 @@ use std::sync::RwLock;
 
 use serde::Deserialize;
 
+pub mod mode;
+
 /// A colour as 8-bit sRGB.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Rgb(pub u8, pub u8, pub u8);
@@ -68,6 +70,17 @@ impl Rgb {
 pub enum Mode {
     Dark,
     Light,
+}
+
+impl Mode {
+    /// The portal's `org.freedesktop.appearance color-scheme`: 1 prefers
+    /// dark, 2 prefers light.
+    pub fn color_scheme(self) -> u32 {
+        match self {
+            Mode::Dark => 1,
+            Mode::Light => 2,
+        }
+    }
 }
 
 impl fmt::Display for Mode {
@@ -464,9 +477,36 @@ pub fn current() -> Current {
     cell.get_or_insert_with(|| std::sync::Arc::new(load_chosen())).clone()
 }
 
-/// Read the chosen theme again, after Settings changed it. Returns the theme
-/// now in use.
+fn mode_cell() -> &'static RwLock<Option<Mode>> {
+    static MODE: RwLock<Option<Mode>> = RwLock::new(None);
+    &MODE
+}
+
+/// The session's mode, dark or light: worked out on first use and again by
+/// [`reload`], so everything drawn between two reloads agrees. [`mode::now`]
+/// says what it should be this minute; a program that sees the two differ
+/// reloads.
+pub fn mode() -> Mode {
+    if let Some(mode) = *mode_cell().read().unwrap_or_else(|e| e.into_inner()) {
+        return mode;
+    }
+    *mode_cell().write().unwrap_or_else(|e| e.into_inner()).get_or_insert_with(mode::now)
+}
+
+/// The session theme's colours in the session's mode.
+pub fn colours() -> Colours {
+    current().0.colours(mode())
+}
+
+/// The session theme's wallpaper in the session's mode.
+pub fn wallpaper() -> PathBuf {
+    current().0.wallpaper(mode())
+}
+
+/// Read the chosen theme and mode again, after Settings changed them or the
+/// day turned. Returns the theme now in use.
 pub fn reload() -> Current {
+    *mode_cell().write().unwrap_or_else(|e| e.into_inner()) = Some(mode::now());
     let fresh: Current = std::sync::Arc::new(load_chosen());
     *current_cell().write().unwrap_or_else(|e| e.into_inner()) = Some(fresh.clone());
     fresh
