@@ -235,10 +235,11 @@ fn zoneinfo_dir() -> PathBuf {
 
 fn find_place(dir: &Path, zone: &str) -> Result<Place, String> {
     for table in ["zone1970.tab", "zone.tab"] {
-        if let Ok(text) = std::fs::read_to_string(dir.join(table)) {
-            if let Some(place) = place_in(&text, zone) {
-                return Ok(place);
-            }
+        let Ok(text) = std::fs::read_to_string(dir.join(table)) else {
+            continue;
+        };
+        if let Some(place) = place_in(&text, zone) {
+            return Ok(place);
         }
     }
     Err(format!("the time zone {zone} has no place in the system's zone table"))
@@ -252,10 +253,8 @@ pub fn place() -> Result<Place, String> {
         return Err("the time zone isn't set".into());
     };
     let mut cache = CACHE.lock().unwrap_or_else(|e| e.into_inner());
-    if let Some((z, found)) = cache.as_ref() {
-        if *z == zone {
-            return found.clone();
-        }
+    if let Some((_, found)) = cache.as_ref().filter(|(z, _)| *z == zone) {
+        return found.clone();
     }
     let found = find_place(&zoneinfo_dir(), &zone);
     *cache = Some((zone, found.clone()));
