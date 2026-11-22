@@ -14,6 +14,7 @@ use std::sync::RwLock;
 
 use serde::Deserialize;
 
+pub mod greeter;
 pub mod mode;
 
 /// A colour as 8-bit sRGB.
