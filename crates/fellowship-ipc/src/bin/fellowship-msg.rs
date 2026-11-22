@@ -43,7 +43,11 @@ fn find_socket() -> anyhow::Result<PathBuf> {
         .filter(|p| {
             p.file_name()
                 .and_then(|n| n.to_str())
-                .is_some_and(|n| n.starts_with("fellowship-") && n.ends_with(".sock"))
+                .is_some_and(|n| {
+                    n.starts_with("fellowship-")
+                        && !n.starts_with("fellowship-shell-")
+                        && n.ends_with(".sock")
+                })
         })
         .collect();
     match found.len() {
