@@ -30,10 +30,12 @@ pub fn parse_volume(text: &str) -> anyhow::Result<Level> {
     let muted = rest.contains("[MUTED]");
     let number = rest.split_whitespace().next().context("no volume number")?;
     let ratio: f64 = number.parse().with_context(|| format!("{number:?} is not a volume"))?;
-    if !(0.0..=1.0).contains(&ratio) {
+    if !ratio.is_finite() || ratio < 0.0 || ratio > 2.0 {
         anyhow::bail!("{ratio} is outside the volume range");
     }
-    Ok(Level { percent: (ratio * 100.0).round() as u32, muted })
+    // PipeWire sinks can be boosted above 1.0 by external tools; clamp the
+    // reported percentage to the 0..=100 slider range instead of failing.
+    Ok(Level { percent: (ratio.min(1.0) * 100.0).round() as u32, muted })
 }
 
 /// The wpctl calls the desktop makes. Five percent is what the volume
@@ -44,7 +46,7 @@ pub mod wpctl {
     }
 
     pub fn raise() -> Vec<String> {
-        sink(&["set-volume", "@DEFAULT_AUDIO_SINK@", "5%+"])
+        sink(&["set-volume", "@DEFAULT_AUDIO_SINK@", "5%+", "-l", "1.0"])
     }
 
     pub fn lower() -> Vec<String> {
@@ -101,6 +103,14 @@ mod tests {
         assert!(parse_volume("Default audio sink not found").is_err());
         assert!(parse_volume("Volume: lots").is_err());
         assert!(parse_volume("Volume: -0.5").is_err());
+    }
+
+    #[test]
+    fn boosted_volume_is_clamped_and_raise_limits_to_unity() {
+        assert_eq!(parse_volume("Volume: 1.25\n").unwrap(), Level { percent: 100, muted: false });
+        assert!(parse_volume("Volume: 2.50\n").is_err());
+        let raise = wpctl::raise();
+        assert_eq!(raise, vec!["set-volume", "@DEFAULT_AUDIO_SINK@", "5%+", "-l", "1.0"]);
     }
 
     #[test]
