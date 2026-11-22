@@ -56,6 +56,9 @@ pub enum ShellRequest {
     /// numbers are what PipeWire reports after the change, not what the
     /// key asked for.
     VolumeOsd { percent: u32, muted: bool },
+    /// A brightness key was pressed. The shell changes the backlight (through
+    /// logind, which it already talks to) and shows the level (DESK-020).
+    BrightnessKey { up: bool },
     /// The theme or the mode changed: read the colours again and fade the
     /// new wallpaper in, without restarting.
     ThemeChanged,
