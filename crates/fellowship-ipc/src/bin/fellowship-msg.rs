@@ -14,6 +14,11 @@
 //!   fellowship-msg restart-shell
 //!   fellowship-msg reload-theme
 //!   fellowship-msg log-out
+//!   fellowship-msg outputs              screens, their modes and scale
+//!   fellowship-msg output-set NAME MODE [SCALE]   e.g. eDP-1 1920x1080@60 1.25;
+//!                                       reverts after 15 s unless confirmed
+//!   fellowship-msg output-confirm       keep the change and save it
+//!   fellowship-msg output-revert        undo it now
 
 use std::path::{Path, PathBuf};
 use std::thread::sleep;
@@ -110,6 +115,29 @@ fn run() -> anyhow::Result<()> {
             let response = send(&socket, &request)?;
             println!("{}", serde_json::to_string_pretty(&response)?);
         }
+        "outputs" => {
+            let response = send(&socket, &Request::Outputs)?;
+            println!("{}", serde_json::to_string_pretty(&response)?);
+        }
+        "output-set" => {
+            let name = rest.first().context("missing output name, e.g. eDP-1")?.clone();
+            let mode = rest
+                .get(1)
+                .context("missing mode, e.g. 1920x1080@60")?
+                .parse::<fellowship_ipc::ModeInfo>()
+                .map_err(anyhow::Error::msg)?;
+            let scale = match rest.get(2) {
+                Some(s) => s.parse::<f64>().context("scale must be a number, e.g. 1.25")?,
+                None => 1.0,
+            };
+            expect_ok(send(&socket, &Request::ConfigureOutput { name, mode, scale })?)?;
+            println!(
+                "applied; reverts in {}s unless confirmed with: fellowship-msg output-confirm",
+                fellowship_ipc::REVERT_SECONDS
+            );
+        }
+        "output-confirm" => expect_ok(send(&socket, &Request::ConfirmOutput)?)?,
+        "output-revert" => expect_ok(send(&socket, &Request::RevertOutput)?)?,
         "move" => pointer(&socket, num(rest.first())?, num(rest.get(1))?)?,
         "click" => {
             let name = rest.first().map(String::as_str).unwrap_or("left");
