@@ -111,6 +111,9 @@ pub enum Request {
         #[serde(default)]
         window: bool,
     },
+    /// Change the keyboard layouts (the first is the default) and key
+    /// repeat, at once, and keep them.
+    SetKeyboard { layouts: Vec<String>, repeat_delay: i32, repeat_rate: i32 },
     /// Put a PNG on the clipboard, held by the compositor so it can still
     /// be pasted after the program that copied it has gone.
     CopyImage { path: String },
@@ -221,7 +224,14 @@ pub enum Response {
     Windows { windows: Vec<WindowInfo> },
     Layers { layers: Vec<LayerInfo> },
     Shell { running: bool, pid: Option<u32>, restarts: u32 },
-    Keyboard { layouts: Vec<String>, active: Option<String> },
+    Keyboard {
+        layouts: Vec<String>,
+        active: Option<String>,
+        #[serde(default)]
+        repeat_delay: i32,
+        #[serde(default)]
+        repeat_rate: i32,
+    },
     Cursor { shape: String },
     /// `pointer` counts the redraws the pointer asked for (motion, cursor
     /// shape), which a test can read on its own: other events repaint the
