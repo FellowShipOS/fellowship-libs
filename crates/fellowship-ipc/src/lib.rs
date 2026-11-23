@@ -63,6 +63,8 @@ pub enum ShellRequest {
     /// The theme or the mode changed: read the colours again and fade the
     /// new wallpaper in, without restarting.
     ThemeChanged,
+    /// A screenshot was saved: say so, with a button that opens it.
+    ScreenshotSaved { path: String },
 }
 
 /// A window action the shell asks the compositor to perform, from a title-bar
@@ -101,6 +103,9 @@ pub enum Request {
     Frames,
     /// Save the next frame as a PNG.
     Screenshot { path: String },
+    /// Take a screenshot as Print Screen does (Alt+Print when `window`):
+    /// into the Screenshots folder, with a notification once it is saved.
+    TakeScreenshot { window: bool },
     /// The keyboard layouts on offer, and the one in use.
     Keyboard,
     /// Start a program inside the session.

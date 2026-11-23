@@ -9,7 +9,8 @@
 //!   fellowship-msg key COMBO            e.g. alt+h, alt+shift+right
 //!   fellowship-msg keydown COMBO        hold keys down without letting go
 //!   fellowship-msg keyup COMBO          let them go
-//!   fellowship-msg screenshot PATH
+//!   fellowship-msg screenshot [--window]   into Screenshots, as Print Screen
+//!   fellowship-msg screenshot PATH       the next frame, to PATH
 //!   fellowship-msg spawn COMMAND...
 //!   fellowship-msg restart-shell
 //!   fellowship-msg reload-theme
@@ -206,6 +207,13 @@ fn run() -> anyhow::Result<()> {
                 let code = key_code(name).with_context(|| format!("unknown key {name}"))?;
                 key(&socket, code, pressed)?;
             }
+        }
+        "screenshot" if rest.is_empty() || rest == ["--window"] => {
+            // Started from the launcher or a menu: give it a moment to close,
+            // so it isn't in the picture.
+            sleep(Duration::from_millis(350));
+            let window = !rest.is_empty();
+            expect_ok(send(&socket, &Request::TakeScreenshot { window })?)?;
         }
         "screenshot" => {
             let path = rest.first().context("missing path")?;
