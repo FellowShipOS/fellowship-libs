@@ -14,6 +14,7 @@ use serde::{Deserialize, Serialize};
 
 pub mod notifications;
 pub mod pointer;
+pub mod screenshots;
 pub mod volume;
 
 /// The environment variable the compositor sets for its children.
@@ -63,6 +64,8 @@ pub enum ShellRequest {
     /// The theme or the mode changed: read the colours again and fade the
     /// new wallpaper in, without restarting.
     ThemeChanged,
+    /// A screenshot was saved: say so, with a button that opens it.
+    ScreenshotSaved { path: String },
 }
 
 /// A window action the shell asks the compositor to perform, from a title-bar
@@ -99,8 +102,18 @@ pub enum Request {
     Cursor,
     /// Frames asked for, and frames presented, since the session started.
     Frames,
-    /// Save the next frame as a PNG.
-    Screenshot { path: String },
+    /// Save the next frame as a PNG; only the window in front when `window`.
+    Screenshot {
+        path: String,
+        #[serde(default)]
+        window: bool,
+    },
+    /// Put a PNG on the clipboard, held by the compositor so it can still
+    /// be pasted after the program that copied it has gone.
+    CopyImage { path: String },
+    /// Take a screenshot as Print Screen does (Alt+Print when `window`):
+    /// into the Screenshots folder, with a notification once it is saved.
+    TakeScreenshot { window: bool },
     /// The keyboard layouts on offer, and the one in use.
     Keyboard,
     /// Start a program inside the session.
