@@ -13,6 +13,7 @@ use std::path::{Path, PathBuf};
 use serde::{Deserialize, Serialize};
 
 pub mod notifications;
+pub mod pointer;
 pub mod volume;
 
 /// The environment variable the compositor sets for its children.
@@ -124,6 +125,10 @@ pub enum Request {
     ConfirmOutput,
     /// Go back to the configuration before the one being tried, now.
     RevertOutput,
+    /// The mouse and touchpad settings, and the pointing devices connected.
+    Pointer,
+    /// Apply mouse and touchpad settings to every device now, and save them.
+    SetPointer { settings: pointer::PointerSettings },
 }
 
 /// How long a display change waits to be confirmed before it is undone.
@@ -202,6 +207,7 @@ pub enum Response {
     /// screen too, and they are not the pointer's doing.
     Frames { redraws: u64, painted: u64, pointer: u64 },
     Outputs { outputs: Vec<OutputInfo> },
+    Pointer { settings: pointer::PointerSettings, devices: Vec<pointer::PointerDevice> },
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

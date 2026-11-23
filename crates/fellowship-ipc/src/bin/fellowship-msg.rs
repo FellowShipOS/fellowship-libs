@@ -15,6 +15,7 @@
 //!   fellowship-msg reload-theme
 //!   fellowship-msg log-out
 //!   fellowship-msg outputs              screens, their modes and scale
+//!   fellowship-msg pointer              mouse and touchpad settings, and the devices
 //!   fellowship-msg output-set NAME MODE [SCALE]   e.g. eDP-1 1920x1080@60 1.25;
 //!                                       reverts after 15 s unless confirmed
 //!   fellowship-msg output-confirm       keep the change and save it
@@ -113,6 +114,10 @@ fn run() -> anyhow::Result<()> {
                 _ => Request::ShellStatus,
             };
             let response = send(&socket, &request)?;
+            println!("{}", serde_json::to_string_pretty(&response)?);
+        }
+        "pointer" => {
+            let response = send(&socket, &Request::Pointer)?;
             println!("{}", serde_json::to_string_pretty(&response)?);
         }
         "outputs" => {
