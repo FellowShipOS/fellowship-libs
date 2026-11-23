@@ -12,6 +12,7 @@ use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
 
+pub mod idle;
 pub mod notifications;
 pub mod pointer;
 pub mod release;
@@ -113,6 +114,11 @@ pub enum Request {
     /// Put a PNG on the clipboard, held by the compositor so it can still
     /// be pasted after the program that copied it has gone.
     CopyImage { path: String },
+    /// What happens when the computer is left alone, and whether it is on
+    /// battery now.
+    Idle,
+    /// Change it, apply it at once, and keep it for the next session.
+    SetIdle { settings: idle::IdleSettings },
     /// Take a screenshot as Print Screen does (Alt+Print when `window`):
     /// into the Screenshots folder, with a notification once it is saved.
     TakeScreenshot { window: bool },
@@ -223,6 +229,7 @@ pub enum Response {
     Frames { redraws: u64, painted: u64, pointer: u64 },
     Outputs { outputs: Vec<OutputInfo> },
     Pointer { settings: pointer::PointerSettings, devices: Vec<pointer::PointerDevice> },
+    Idle { settings: idle::IdleSettings, has_battery: bool, on_battery: bool },
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
