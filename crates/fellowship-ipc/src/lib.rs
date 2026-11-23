@@ -275,8 +275,15 @@ pub fn send(socket: &Path, request: &Request) -> anyhow::Result<Response> {
     let mut reader = BufReader::new(stream);
     let mut answer = String::new();
     reader.read_line(&mut answer)?;
-    Ok(serde_json::from_str(&answer)?)
+    Ok(match serde_json::from_str(&answer)? {
+        Response::Error { message } if message.contains("unknown variant") => Response::Error { message: OUTDATED.into() },
+        other => other,
+    })
 }
+
+/// What a request newer than the running compositor gets back: an update
+/// was installed, and the compositor only changes at login.
+pub const OUTDATED: &str = "Log out and back in to finish updating the desktop, then try again.";
 
 /// Linux evdev key codes for the keys `fellowship-msg` knows by name.
 pub fn key_code(name: &str) -> Option<u32> {
