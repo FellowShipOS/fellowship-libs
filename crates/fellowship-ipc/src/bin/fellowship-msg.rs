@@ -220,7 +220,7 @@ fn run() -> anyhow::Result<()> {
             let path = std::path::absolute(path)?;
             expect_ok(send(
                 &socket,
-                &Request::Screenshot { path: path.display().to_string() },
+                &Request::Screenshot { path: path.display().to_string(), window: false },
             )?)?;
         }
         "spawn" => expect_ok(send(&socket, &Request::Spawn { command: rest.join(" ") })?)?,
