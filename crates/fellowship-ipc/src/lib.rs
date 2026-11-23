@@ -13,6 +13,7 @@ use std::path::{Path, PathBuf};
 use serde::{Deserialize, Serialize};
 
 pub mod notifications;
+pub mod pointer;
 pub mod volume;
 
 /// The environment variable the compositor sets for its children.
@@ -56,6 +57,9 @@ pub enum ShellRequest {
     /// numbers are what PipeWire reports after the change, not what the
     /// key asked for.
     VolumeOsd { percent: u32, muted: bool },
+    /// A brightness key was pressed. The shell changes the backlight (through
+    /// logind, which it already talks to) and shows the level (DESK-020).
+    BrightnessKey { up: bool },
     /// The theme or the mode changed: read the colours again and fade the
     /// new wallpaper in, without restarting.
     ThemeChanged,
@@ -112,6 +116,80 @@ pub enum Request {
     LogOut,
     /// Perform a window action (from a title-bar menu).
     WindowAction { id: u64, action: WindowAction },
+    /// The screens: what each can do and what it is doing.
+    Outputs,
+    /// Try a mode and scale on a screen. It reverts on its own unless
+    /// `ConfirmOutput` comes within `REVERT_SECONDS`.
+    ConfigureOutput { name: String, mode: ModeInfo, scale: f64 },
+    /// Keep the configuration being tried, and save it for the next session.
+    ConfirmOutput,
+    /// Go back to the configuration before the one being tried, now.
+    RevertOutput,
+    /// The mouse and touchpad settings, and the pointing devices connected.
+    Pointer,
+    /// Apply mouse and touchpad settings to every device now, and save them.
+    SetPointer { settings: pointer::PointerSettings },
+}
+
+/// How long a display change waits to be confirmed before it is undone.
+pub const REVERT_SECONDS: u32 = 15;
+
+/// A display mode. The refresh rate is in millihertz (59950 = 59.95 Hz), so
+/// modes that round to the same whole number stay apart.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub struct ModeInfo {
+    pub width: i32,
+    pub height: i32,
+    pub refresh_mhz: i32,
+}
+
+impl std::fmt::Display for ModeInfo {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "{}x{}@{}.{:03}", self.width, self.height, self.refresh_mhz / 1000, self.refresh_mhz % 1000)
+    }
+}
+
+impl std::str::FromStr for ModeInfo {
+    type Err = String;
+    /// `1920x1080@60` or `1920x1080@59.950`.
+    fn from_str(text: &str) -> Result<Self, Self::Err> {
+        let bad = || format!("not a mode: {text:?} (expected e.g. 1920x1080@60)");
+        let (size, rate) = text.split_once('@').ok_or_else(bad)?;
+        let (w, h) = size.split_once('x').ok_or_else(bad)?;
+        let rate: f64 = rate.parse().map_err(|_| bad())?;
+        let mode = ModeInfo {
+            width: w.parse().map_err(|_| bad())?,
+            height: h.parse().map_err(|_| bad())?,
+            refresh_mhz: (rate * 1000.0).round() as i32,
+        };
+        if mode.width <= 0 || mode.height <= 0 || mode.refresh_mhz <= 0 {
+            return Err(bad());
+        }
+        Ok(mode)
+    }
+}
+
+/// One screen, as `Request::Outputs` reports it.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct OutputInfo {
+    /// The connector name, e.g. `eDP-1` or `HDMI-A-1`.
+    pub name: String,
+    /// Built into the machine (a laptop panel), not plugged in.
+    pub internal: bool,
+    /// Physical size in millimetres, when the screen reports one.
+    pub width_mm: i32,
+    pub height_mm: i32,
+    pub current: ModeInfo,
+    /// The mode the screen asks for, its native one.
+    pub preferred: Option<ModeInfo>,
+    /// Every mode it offers, largest and fastest first.
+    pub modes: Vec<ModeInfo>,
+    pub scale: f64,
+    /// The scales this compositor can draw at.
+    pub scales: Vec<f64>,
+    /// Seconds left before a change being tried is undone; none when nothing
+    /// is waiting to be confirmed.
+    pub revert_in: Option<u32>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -128,6 +206,8 @@ pub enum Response {
     /// shape), which a test can read on its own: other events repaint the
     /// screen too, and they are not the pointer's doing.
     Frames { redraws: u64, painted: u64, pointer: u64 },
+    Outputs { outputs: Vec<OutputInfo> },
+    Pointer { settings: pointer::PointerSettings, devices: Vec<pointer::PointerDevice> },
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
