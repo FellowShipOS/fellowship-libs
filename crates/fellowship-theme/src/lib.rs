@@ -17,6 +17,7 @@ use serde::Deserialize;
 
 pub mod greeter;
 pub mod mode;
+pub mod wallpaper;
 
 /// A colour as 8-bit sRGB.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -500,9 +501,18 @@ pub fn colours() -> Colours {
     current().0.colours(mode())
 }
 
-/// The session theme's wallpaper in the session's mode.
+/// The wallpaper to show: the one chosen in Settings while its picture is
+/// there, else the session theme's own for the session's mode.
 pub fn wallpaper() -> PathBuf {
-    current().0.wallpaper(mode())
+    match wallpaper::saved().usable_picture() {
+        Some(p) => p.to_path_buf(),
+        None => current().0.wallpaper(mode()),
+    }
+}
+
+/// How the wallpaper meets the screen, as chosen in Settings.
+pub fn wallpaper_fit() -> wallpaper::Fit {
+    wallpaper::saved().fit
 }
 
 /// Read the chosen theme and mode again, after Settings changed them or the
@@ -542,7 +552,7 @@ pub fn env_override() -> Option<String> {
     std::env::var("FELLOWSHIP_THEME").ok().map(|s| s.trim().to_string()).filter(|s| !s.is_empty())
 }
 
-fn config_home() -> Option<PathBuf> {
+pub(crate) fn config_home() -> Option<PathBuf> {
     std::env::var_os("XDG_CONFIG_HOME")
         .map(PathBuf::from)
         .filter(|d| !d.as_os_str().is_empty())
