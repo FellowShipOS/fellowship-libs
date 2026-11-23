@@ -12,8 +12,11 @@ use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
 
+pub mod idle;
 pub mod notifications;
 pub mod pointer;
+pub mod release;
+pub mod update_schedule;
 pub mod screenshots;
 pub mod volume;
 
@@ -108,9 +111,17 @@ pub enum Request {
         #[serde(default)]
         window: bool,
     },
+    /// Change the keyboard layouts (the first is the default) and key
+    /// repeat, at once, and keep them.
+    SetKeyboard { layouts: Vec<String>, repeat_delay: i32, repeat_rate: i32 },
     /// Put a PNG on the clipboard, held by the compositor so it can still
     /// be pasted after the program that copied it has gone.
     CopyImage { path: String },
+    /// What happens when the computer is left alone, and whether it is on
+    /// battery now.
+    Idle,
+    /// Change it, apply it at once, and keep it for the next session.
+    SetIdle { settings: idle::IdleSettings },
     /// Take a screenshot as Print Screen does (Alt+Print when `window`):
     /// into the Screenshots folder, with a notification once it is saved.
     TakeScreenshot { window: bool },
@@ -213,7 +224,14 @@ pub enum Response {
     Windows { windows: Vec<WindowInfo> },
     Layers { layers: Vec<LayerInfo> },
     Shell { running: bool, pid: Option<u32>, restarts: u32 },
-    Keyboard { layouts: Vec<String>, active: Option<String> },
+    Keyboard {
+        layouts: Vec<String>,
+        active: Option<String>,
+        #[serde(default)]
+        repeat_delay: i32,
+        #[serde(default)]
+        repeat_rate: i32,
+    },
     Cursor { shape: String },
     /// `pointer` counts the redraws the pointer asked for (motion, cursor
     /// shape), which a test can read on its own: other events repaint the
@@ -221,6 +239,7 @@ pub enum Response {
     Frames { redraws: u64, painted: u64, pointer: u64 },
     Outputs { outputs: Vec<OutputInfo> },
     Pointer { settings: pointer::PointerSettings, devices: Vec<pointer::PointerDevice> },
+    Idle { settings: idle::IdleSettings, has_battery: bool, on_battery: bool },
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -266,8 +285,15 @@ pub fn send(socket: &Path, request: &Request) -> anyhow::Result<Response> {
     let mut reader = BufReader::new(stream);
     let mut answer = String::new();
     reader.read_line(&mut answer)?;
-    Ok(serde_json::from_str(&answer)?)
+    Ok(match serde_json::from_str(&answer)? {
+        Response::Error { message } if message.contains("unknown variant") => Response::Error { message: OUTDATED.into() },
+        other => other,
+    })
 }
+
+/// What a request newer than the running compositor gets back: an update
+/// was installed, and the compositor only changes at login.
+pub const OUTDATED: &str = "Log out and back in to finish updating the desktop, then try again.";
 
 /// Linux evdev key codes for the keys `fellowship-msg` knows by name.
 pub fn key_code(name: &str) -> Option<u32> {
