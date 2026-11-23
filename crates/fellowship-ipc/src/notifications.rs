@@ -58,7 +58,7 @@ pub struct New {
 }
 
 /// The default a normal notification gets when the app does not say.
-pub const DEFAULT_TIMEOUT_MS: u64 = 10_000;
+pub const DEFAULT_TIMEOUT_MS: u64 = 5_000;
 
 impl New {
     /// When this should leave the screen, given the clock now. The
