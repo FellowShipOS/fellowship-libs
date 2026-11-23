@@ -1,9 +1,10 @@
 //! FellowshipOS themes, read from the shared theme files.
 //!
-//! The files live in the fellowshipos repository under `themes/` and are
-//! installed to `/usr/share/fellowship/themes`. The NAS web desktop reads the
-//! same files with the same rules (its `themes.mjs`); `themes/README.md`
-//! there is the rulebook both follow. Each theme gives four colours per mode
+//! The files live in this repository under `themes/` and are installed to
+//! `/usr/share/fellowship/themes`. The installer page reads the same files
+//! with the same rules (`image/installer/web/themes.mjs`); `themes/README.md`
+//! is the rulebook both follow. FellowshipOS and FellowshipNAS keep their own
+//! copies. Each theme gives four colours per mode
 //! plus a wallpaper, everything else is worked out from those, and a theme
 //! can pin any worked-out colour to an exact value.
 
@@ -242,7 +243,7 @@ fn err(msg: impl Into<String>) -> Error {
     Error(msg.into())
 }
 
-/// A copy of fellowshipos/themes/fellowship.toml, for `Theme::builtin`.
+/// A copy of themes/fellowship.toml, for `Theme::builtin`.
 const BUILTIN_FELLOWSHIP: &str = include_str!("../../../assets/themes/fellowship.toml");
 
 fn is_dark_only(name: &str) -> bool {
@@ -417,8 +418,8 @@ impl Theme {
 }
 
 /// Where the theme files are: `FELLOWSHIP_THEMES_DIR`, the installed
-/// `/usr/share/fellowship/themes`, or, for a development build, the
-/// fellowshipos checkout next to this one.
+/// `/usr/share/fellowship/themes`, or, for a development build, this
+/// repository's `themes/`.
 pub fn themes_dir() -> PathBuf {
     if let Some(dir) = std::env::var_os("FELLOWSHIP_THEMES_DIR") {
         return PathBuf::from(dir);
@@ -427,7 +428,7 @@ pub fn themes_dir() -> PathBuf {
     if installed.is_dir() {
         return installed;
     }
-    PathBuf::from(concat!(env!("CARGO_MANIFEST_DIR"), "/../../../fellowshipos/themes"))
+    PathBuf::from(concat!(env!("CARGO_MANIFEST_DIR"), "/../../themes"))
 }
 
 /// Every theme in a folder, Fellowship first, then by `order` and name.
@@ -565,17 +566,16 @@ pub fn logo() -> PathBuf {
 mod tests {
     use super::*;
 
-    /// The theme files, from the fellowshipos checkout beside this one or
-    /// from `/usr/share/fellowship/themes`. The tests that read them step
-    /// aside when neither is there, which is what happens in CI while the
-    /// theme files are not on a remote branch.
+    /// The theme files, from this repository's `themes/` or from
+    /// `/usr/share/fellowship/themes`. The tests that read them step aside
+    /// when neither is there.
     fn dev_themes() -> Option<Vec<Theme>> {
         let dir = themes_dir();
         if !dir.is_dir() {
             eprintln!("no theme files at {}, skipping", dir.display());
             return None;
         }
-        Some(all(&dir).expect("the theme files in the fellowshipos checkout"))
+        Some(all(&dir).expect("the theme files in this repository"))
     }
 
     #[test]
