@@ -15,6 +15,7 @@ use std::sync::RwLock;
 
 use serde::Deserialize;
 
+pub mod fonts;
 pub mod greeter;
 pub mod mode;
 pub mod wallpaper;
