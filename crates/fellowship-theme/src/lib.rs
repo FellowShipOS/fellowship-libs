@@ -553,7 +553,7 @@ pub fn env_override() -> Option<String> {
     std::env::var("FELLOWSHIP_THEME").ok().map(|s| s.trim().to_string()).filter(|s| !s.is_empty())
 }
 
-pub(crate) fn config_home() -> Option<PathBuf> {
+pub fn config_home() -> Option<PathBuf> {
     std::env::var_os("XDG_CONFIG_HOME")
         .map(PathBuf::from)
         .filter(|d| !d.as_os_str().is_empty())
