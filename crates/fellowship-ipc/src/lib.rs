@@ -288,6 +288,8 @@ pub struct LayerInfo {
 /// Send one request and wait for the answer.
 pub fn send(socket: &Path, request: &Request) -> anyhow::Result<Response> {
     let mut stream = UnixStream::connect(socket)?;
+    // A compositor that has stopped answering must not hang its caller too.
+    stream.set_read_timeout(Some(std::time::Duration::from_secs(30)))?;
     let mut line = serde_json::to_string(request)?;
     line.push('\n');
     stream.write_all(line.as_bytes())?;
