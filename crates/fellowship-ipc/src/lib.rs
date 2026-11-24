@@ -153,6 +153,11 @@ pub enum Request {
     Pointer,
     /// Apply mouse and touchpad settings to every device now, and save them.
     SetPointer { settings: pointer::PointerSettings },
+    /// What the live-update watcher has applied: the version stamp it last
+    /// saw, and whether the running compositor's own binary was replaced
+    /// (so window handling waits for the next log-in). Settings reads this
+    /// after an install to say only what still needs a restart.
+    UpdateStatus,
 }
 
 /// How long a display change waits to be confirmed before it is undone.
@@ -240,6 +245,10 @@ pub enum Response {
     Outputs { outputs: Vec<OutputInfo> },
     Pointer { settings: pointer::PointerSettings, devices: Vec<pointer::PointerDevice> },
     Idle { settings: idle::IdleSettings, has_battery: bool, on_battery: bool },
+    /// `stamp` is the version the package's postinst last wrote (none until
+    /// the first upgrade); `comp_changed` is whether the running compositor
+    /// is now an old binary, replaced on disk, that runs until next log-in.
+    UpdateStatus { stamp: Option<String>, comp_changed: bool },
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

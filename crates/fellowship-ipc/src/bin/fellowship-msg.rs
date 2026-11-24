@@ -2,7 +2,7 @@
 //!
 //! Usage:
 //!   fellowship-msg [--socket PATH] windows | layers | shell-status | keyboard
-//!   fellowship-msg [--socket PATH] cursor | frames
+//!   fellowship-msg [--socket PATH] cursor | frames | update-status
 //!   fellowship-msg move X Y
 //!   fellowship-msg click [left|right|middle] [X Y]
 //!   fellowship-msg drag [left|right] X1 Y1 X2 Y2 [--hold KEY]
@@ -105,13 +105,14 @@ fn run() -> anyhow::Result<()> {
     let rest = &args[1..];
 
     match command.as_str() {
-        "windows" | "layers" | "shell-status" | "keyboard" | "cursor" | "frames" => {
+        "windows" | "layers" | "shell-status" | "keyboard" | "cursor" | "frames" | "update-status" => {
             let request = match command.as_str() {
                 "windows" => Request::Windows,
                 "layers" => Request::Layers,
                 "keyboard" => Request::Keyboard,
                 "cursor" => Request::Cursor,
                 "frames" => Request::Frames,
+                "update-status" => Request::UpdateStatus,
                 _ => Request::ShellStatus,
             };
             let response = send(&socket, &request)?;
