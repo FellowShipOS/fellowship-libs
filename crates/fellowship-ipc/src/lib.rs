@@ -67,6 +67,8 @@ pub enum ShellRequest {
     /// The theme or the mode changed: read the colours again and fade the
     /// new wallpaper in, without restarting.
     ThemeChanged,
+    /// What is being shared now; none when sharing stops.
+    Sharing { casts: Vec<CastInfo> },
     /// A screenshot was saved: say so, with a button that opens it.
     ScreenshotSaved { path: String },
 }
@@ -134,6 +136,16 @@ pub enum Request {
     /// Read the chosen theme again and apply it: the window frames, the files
     /// apps read their look from, and the shell (restarted, windows kept).
     ReloadTheme,
+    /// Share a screen or a window; answered with the PipeWire node once the
+    /// stream has started. The portal asks, after the person has chosen.
+    StartCast { target: CastTarget, app: String, cursor: bool },
+    StopCast { id: u64 },
+    /// Stop sharing everything.
+    StopCasts,
+    /// What is being shared.
+    Casts,
+    /// Save a small PNG of what would be shared.
+    Preview { target: CastTarget, path: String },
     /// Whether the shell is running, and its process id.
     ShellStatus,
     /// End the session: every app is closed with it.
@@ -158,6 +170,23 @@ pub enum Request {
     /// (so window handling waits for the next log-in). Settings reads this
     /// after an install to say only what still needs a restart.
     UpdateStatus,
+}
+
+/// What can be shared.
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(tag = "kind", rename_all = "kebab-case")]
+pub enum CastTarget {
+    Screen { name: String },
+    Window { id: u64 },
+}
+
+/// One share.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct CastInfo {
+    pub id: u64,
+    /// The app it was given to.
+    pub app: String,
+    pub target: CastTarget,
 }
 
 /// How long a display change waits to be confirmed before it is undone.
@@ -238,6 +267,8 @@ pub enum Response {
         repeat_rate: i32,
     },
     Cursor { shape: String },
+    CastStarted { id: u64, node: u32, x: i32, y: i32, width: i32, height: i32 },
+    Casts { casts: Vec<CastInfo> },
     /// `pointer` counts the redraws the pointer asked for (motion, cursor
     /// shape), which a test can read on its own: other events repaint the
     /// screen too, and they are not the pointer's doing.
