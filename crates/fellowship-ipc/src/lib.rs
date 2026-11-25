@@ -159,6 +159,9 @@ pub enum Request {
     ShellStatus,
     /// End the session: every app is closed with it.
     LogOut,
+    /// Lock the session now (the lock screen, and the lock tests). Lock-only:
+    /// nothing on this socket unlocks — only the locker's password check does.
+    Lock,
     /// Perform a window action (from a title-bar menu).
     WindowAction { id: u64, action: WindowAction },
     /// The screens: what each can do and what it is doing.

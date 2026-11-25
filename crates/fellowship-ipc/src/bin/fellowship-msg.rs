@@ -11,6 +11,7 @@
 //!   fellowship-msg keyup COMBO          let them go
 //!   fellowship-msg screenshot [--window]   into Screenshots, as Print Screen
 //!   fellowship-msg screenshot PATH       the next frame, to PATH
+//!   fellowship-msg lock
 //!   fellowship-msg spawn COMMAND...
 //!   fellowship-msg restart-shell
 //!   fellowship-msg reload-theme
@@ -228,6 +229,7 @@ fn run() -> anyhow::Result<()> {
         "restart-shell" => expect_ok(send(&socket, &Request::RestartShell)?)?,
         "reload-theme" => expect_ok(send(&socket, &Request::ReloadTheme)?)?,
         "log-out" => expect_ok(send(&socket, &Request::LogOut)?)?,
+        "lock" => expect_ok(send(&socket, &Request::Lock)?)?,
         other => bail!("unknown command {other}"),
     }
     Ok(())
