@@ -71,6 +71,9 @@ pub enum ShellRequest {
     Sharing { casts: Vec<CastInfo> },
     /// A screenshot was saved: say so, with a button that opens it.
     ScreenshotSaved { path: String },
+    /// Whether any visible window currently overlaps the dock's footprint at
+    /// the bottom of the screen, for the dock's dodge-windows mode.
+    DockOverlap { overlapped: bool },
 }
 
 /// A window action the shell asks the compositor to perform, from a title-bar
