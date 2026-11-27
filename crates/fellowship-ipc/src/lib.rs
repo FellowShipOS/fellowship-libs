@@ -104,6 +104,12 @@ pub enum Request {
     PointerMove { x: f64, y: f64 },
     /// Press or release a mouse button (Linux evdev code, e.g. 0x110 = left).
     Button { button: u32, pressed: bool },
+    /// Touch down at a position in desktop coordinates.
+    TouchDown { slot: u32, x: f64, y: f64 },
+    /// Touch motion to a position in desktop coordinates.
+    TouchMotion { slot: u32, x: f64, y: f64 },
+    /// Touch release for a slot.
+    TouchUp { slot: u32 },
     /// Press or release a key (Linux evdev code, e.g. 35 = H).
     Key { code: u32, pressed: bool },
     /// The cursor the focused client last asked the compositor to show.
