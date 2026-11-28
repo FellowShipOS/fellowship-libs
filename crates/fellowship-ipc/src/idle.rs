@@ -2,6 +2,11 @@
 //! off, go to sleep, each after its own time, on battery and plugged in
 //! apart. Chosen in Settings → Power, kept in `~/.config/fellowship/idle`
 //! by the compositor, which does the timing.
+//!
+//! Locking after a while alone is here too, timed apart from the screen: a
+//! screen that turns off does not lock unless the lock's own time has also
+//! come. Turning it off never turns off Super+L, the Lock row, or the lock
+//! before sleep.
 
 use serde::{Deserialize, Serialize};
 
@@ -15,6 +20,14 @@ pub struct IdleSettings {
     pub screen_off_plugged: After,
     pub sleep_battery: After,
     pub sleep_plugged: After,
+    /// Lock the screen after this long alone. Defaulted so a Settings from
+    /// before the lock screen, which doesn't send it, still parses.
+    #[serde(default = "default_lock")]
+    pub lock: After,
+}
+
+fn default_lock() -> After {
+    Some(600)
 }
 
 impl Default for IdleSettings {
@@ -27,6 +40,7 @@ impl Default for IdleSettings {
             screen_off_plugged: Some(600),
             sleep_battery: Some(900),
             sleep_plugged: None,
+            lock: default_lock(),
         }
     }
 }
@@ -47,6 +61,9 @@ pub const SCREEN_OFF_CHOICES: &[After] =
     &[None, Some(60), Some(120), Some(180), Some(300), Some(600), Some(900), Some(1800), Some(3600)];
 pub const SLEEP_CHOICES: &[After] =
     &[None, Some(300), Some(600), Some(900), Some(1800), Some(2700), Some(3600), Some(7200)];
+
+pub const LOCK_CHOICES: &[After] =
+    &[None, Some(60), Some(120), Some(300), Some(600), Some(900), Some(1800), Some(3600)];
 
 /// "Never", "30 seconds", "5 minutes", "1 hour".
 pub fn words(after: After) -> String {
@@ -93,6 +110,7 @@ pub fn parse(text: &str) -> (IdleSettings, Vec<String>) {
             "screen-off-plugged" => s.screen_off_plugged = after,
             "sleep-battery" => s.sleep_battery = after,
             "sleep-plugged" => s.sleep_plugged = after,
+            "lock" => s.lock = after,
             other => problems.push(format!("line {}: unknown setting {other:?}", n + 1)),
         }
     }
@@ -102,12 +120,13 @@ pub fn parse(text: &str) -> (IdleSettings, Vec<String>) {
 pub fn format(s: &IdleSettings) -> String {
     format!(
         "# When the computer is left alone: seconds, or never.\n\
-         dim = {}\nscreen-off-battery = {}\nscreen-off-plugged = {}\nsleep-battery = {}\nsleep-plugged = {}\n",
+         dim = {}\nscreen-off-battery = {}\nscreen-off-plugged = {}\nsleep-battery = {}\nsleep-plugged = {}\nlock = {}\n",
         value(s.dim),
         value(s.screen_off_battery),
         value(s.screen_off_plugged),
         value(s.sleep_battery),
         value(s.sleep_plugged),
+        value(s.lock),
     )
 }
 
@@ -117,7 +136,7 @@ mod tests {
 
     #[test]
     fn settings_survive_being_written_and_read() {
-        let s = IdleSettings { dim: None, screen_off_battery: Some(60), screen_off_plugged: None, sleep_battery: Some(7200), sleep_plugged: Some(1800) };
+        let s = IdleSettings { dim: None, screen_off_battery: Some(60), screen_off_plugged: None, sleep_battery: Some(7200), sleep_plugged: Some(1800), lock: None };
         let (back, problems) = parse(&format(&s));
         assert_eq!(back, s);
         assert!(problems.is_empty());
@@ -129,6 +148,18 @@ mod tests {
         assert_eq!(s.dim, IdleSettings::default().dim);
         assert_eq!(s.sleep_plugged, Some(600));
         assert_eq!(problems.len(), 1);
+    }
+
+    #[test]
+    fn a_file_from_before_the_lock_screen_locks_after_ten_minutes() {
+        let (s, problems) = parse("dim = 300\nsleep-plugged = never\n");
+        assert_eq!(s.lock, Some(600));
+        assert!(problems.is_empty());
+        let old: IdleSettings = serde_json::from_str(
+            r#"{"dim":120,"screen_off_battery":300,"screen_off_plugged":600,"sleep_battery":900,"sleep_plugged":null}"#,
+        )
+        .unwrap();
+        assert_eq!(old.lock, Some(600));
     }
 
     #[test]

@@ -21,6 +21,30 @@ pub mod screenshots;
 pub mod volume;
 
 /// The environment variable the compositor sets for its children.
+/// The live ISO ("Try FellowshipOS"): booted by live-boot, which puts
+/// `boot=live` on the kernel command line. Only root and the bootloader set
+/// that, and an installed system never has it, so the live session's "no
+/// locking" can't carry over into an install. Never decided by user name or
+/// an empty password.
+pub fn live_session() -> bool {
+    std::fs::read_to_string("/proc/cmdline").is_ok_and(|line| cmdline_is_live(&line))
+}
+
+fn cmdline_is_live(line: &str) -> bool {
+    line.split_whitespace().any(|word| word == "boot=live")
+}
+
+#[cfg(test)]
+mod live_tests {
+    #[test]
+    fn only_the_live_boot_word_counts() {
+        assert!(super::cmdline_is_live("BOOT_IMAGE=/live/vmlinuz boot=live components quiet"));
+        assert!(!super::cmdline_is_live("BOOT_IMAGE=/vmlinuz root=UUID=x ro quiet"));
+        assert!(!super::cmdline_is_live("root=/dev/sda1 noboot=live"));
+        assert!(!super::cmdline_is_live("fellowship.boot=livex"));
+    }
+}
+
 pub const SOCKET_ENV: &str = "FELLOWSHIP_SOCKET";
 
 /// The socket path for a compositor serving `wayland_display`.
@@ -159,6 +183,12 @@ pub enum Request {
     ShellStatus,
     /// End the session: every app is closed with it.
     LogOut,
+    /// Lock the session now (the lock screen, and the lock tests). Lock-only:
+    /// nothing on this socket unlocks — only the locker's password check does.
+    Lock,
+    /// Lock with the lock screen, as Super+L and the power menu's Lock row do.
+    /// Refused on the live ISO and where the lock's PAM service is missing.
+    LockScreen,
     /// Perform a window action (from a title-bar menu).
     WindowAction { id: u64, action: WindowAction },
     /// The screens: what each can do and what it is doing.
