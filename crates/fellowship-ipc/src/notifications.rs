@@ -1,11 +1,14 @@
 //! The shape of a notification, shared by the daemon that keeps them and
-//! the shell that draws them.
+//! the shell that draws them, plus the persisted preferences (Do Not Disturb
+//! and muted apps) shared by the daemon and Settings.
 //!
 //! The daemon owns `org.freedesktop.Notifications` (the standard interface
 //! apps already speak) and a small Fellowship interface for what the
-//! standard never defined: the history, the unread count, and do-not-disturb.
-//! The history travels over that interface as JSON lines of `Record`, which
-//! keeps the shell free of a zbus dependency of its own.
+//! standard never defined: the history, the unread count, do-not-disturb,
+//! and per-app mute. The history travels over that interface as JSON lines
+//! of `Record`, which keeps the shell free of a zbus dependency of its own.
+
+use std::path::PathBuf;
 
 use serde::{Deserialize, Serialize};
 
@@ -21,6 +24,10 @@ pub struct Record {
     pub id: u32,
     /// The app that sent it, as it named itself.
     pub app: String,
+    /// The freedesktop `desktop-entry` hint when the app sent one (without
+    /// trailing `.desktop`). Empty when not sent.
+    #[serde(default)]
+    pub desktop_entry: String,
     pub summary: String,
     pub body: String,
     /// The icon as the app named it: a path, a URI, or a themed icon name.
@@ -46,6 +53,7 @@ pub struct Record {
 #[derive(Debug, Clone, PartialEq)]
 pub struct New {
     pub app: String,
+    pub desktop_entry: String,
     pub replaces_id: u32,
     pub icon: String,
     pub summary: String,
@@ -77,6 +85,103 @@ impl New {
     }
 }
 
+/// Persisted notification preferences, stored in
+/// `~/.config/fellowship/notifications` (`$FELLOWSHIP_NOTIFICATIONS_CONFIG`).
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Prefs {
+    pub dnd: bool,
+    /// App names or desktop-entry ids whose notifications are muted.
+    pub muted_apps: Vec<String>,
+}
+
+/// Canonical comparison key for an app name or desktop entry: trimmed,
+/// case-folded, with any trailing `.desktop` removed.
+pub fn normalize_app_key(raw: &str) -> String {
+    let trimmed = raw.trim();
+    let lower = trimmed.to_lowercase();
+    lower.strip_suffix(".desktop").unwrap_or(&lower).to_string()
+}
+
+impl Prefs {
+    /// `~/.config/fellowship/notifications`, or `$FELLOWSHIP_NOTIFICATIONS_CONFIG`.
+    pub fn config_path() -> Option<PathBuf> {
+        if let Some(p) = std::env::var_os("FELLOWSHIP_NOTIFICATIONS_CONFIG")
+            && !p.is_empty()
+        {
+            return Some(PathBuf::from(p));
+        }
+        let base = std::env::var_os("XDG_CONFIG_HOME")
+            .map(PathBuf::from)
+            .filter(|d| !d.as_os_str().is_empty())
+            .or_else(|| std::env::var_os("HOME").map(|h| PathBuf::from(h).join(".config")))?;
+        Some(base.join("fellowship").join("notifications"))
+    }
+
+    pub fn parse(text: &str) -> Self {
+        let mut prefs = Prefs::default();
+        for raw in text.lines() {
+            let line = raw.split('#').next().unwrap_or("").trim();
+            if line.is_empty() {
+                continue;
+            }
+            let Some((key, value)) = line.split_once('=') else { continue };
+            let value = value.trim();
+            match key.trim() {
+                "dnd" => prefs.dnd = matches!(value.to_lowercase().as_str(), "true" | "1" | "yes" | "on"),
+                "muted" => {
+                    prefs.set_app_muted(value, true);
+                }
+                _ => {}
+            }
+        }
+        prefs
+    }
+
+    pub fn format(&self) -> String {
+        let mut lines = vec![format!("dnd = {}", if self.dnd { "true" } else { "false" })];
+        for app in &self.muted_apps {
+            let clean = app.replace(['\r', '\n'], " ");
+            let clean = clean.trim();
+            if !clean.is_empty() {
+                lines.push(format!("muted = {clean}"));
+            }
+        }
+        lines.join("\n") + "\n"
+    }
+
+    /// Whether a notification from `(app_name, desktop_entry)` is muted.
+    pub fn is_app_muted(&self, app_name: &str, desktop_entry: &str) -> bool {
+        let k_app = normalize_app_key(app_name);
+        let k_de = normalize_app_key(desktop_entry);
+        self.muted_apps.iter().any(|m| {
+            let km = normalize_app_key(m);
+            !km.is_empty() && ((!k_app.is_empty() && km == k_app) || (!k_de.is_empty() && km == k_de))
+        })
+    }
+
+    /// Add or remove an app from `muted_apps`. Returns true if the list changed.
+    pub fn set_app_muted(&mut self, app: &str, muted: bool) -> bool {
+        let clean = app.replace(['\r', '\n'], " ");
+        let clean = clean.trim();
+        let key = normalize_app_key(clean);
+        if key.is_empty() {
+            return false;
+        }
+        if muted {
+            if self.muted_apps.iter().any(|m| normalize_app_key(m) == key) {
+                return false;
+            }
+            self.muted_apps.push(clean.to_string());
+            self.muted_apps.sort_by_key(|a| a.to_lowercase());
+            true
+        } else {
+            let before = self.muted_apps.len();
+            self.muted_apps.retain(|m| normalize_app_key(m) != key);
+            self.muted_apps.len() != before
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -84,6 +189,7 @@ mod tests {
     fn new(urgency: u8, timeout: i32, persist: bool) -> New {
         New {
             app: "test".into(),
+            desktop_entry: String::new(),
             replaces_id: 0,
             icon: String::new(),
             summary: "s".into(),
@@ -112,5 +218,25 @@ mod tests {
         assert_eq!(new(2, 5000, false).expires(0), None);
         assert_eq!(new(0, 5000, true).expires(0), None);
         assert_eq!(new(0, 0, false).expires(0), None, "the standard's never");
+    }
+
+    #[test]
+    fn prefs_round_trip_and_match_case_insensitively() {
+        let mut prefs = Prefs { dnd: true, ..Default::default() };
+        assert!(prefs.set_app_muted("Chromium", true));
+        assert!(!prefs.set_app_muted("chromium.desktop", true), "deduped by normalized key");
+        assert!(prefs.set_app_muted("notify-send", true));
+
+        let text = prefs.format();
+        let parsed = Prefs::parse(&text);
+        assert_eq!(parsed, prefs);
+        assert!(parsed.is_app_muted("chromium", ""));
+        assert!(parsed.is_app_muted("Google Chrome", "chromium.desktop"));
+        assert!(parsed.is_app_muted("notify-send", ""));
+        assert!(!parsed.is_app_muted("Updates", ""));
+
+        let mut unmuted = parsed;
+        assert!(unmuted.set_app_muted("CHROMIUM", false));
+        assert!(!unmuted.is_app_muted("Chromium", "chromium"));
     }
 }
