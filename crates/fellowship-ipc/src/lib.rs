@@ -19,6 +19,7 @@ pub mod release;
 pub mod update_schedule;
 pub mod screenshots;
 pub mod volume;
+pub mod windows;
 
 /// The environment variable the compositor sets for its children.
 /// The live ISO ("Try FellowshipOS"): booted by live-boot, which puts
@@ -204,6 +205,10 @@ pub enum Request {
     Pointer,
     /// Apply mouse and touchpad settings to every device now, and save them.
     SetPointer { settings: pointer::PointerSettings },
+    /// The window behaviour settings (edge snapping, title-bar double-click).
+    WindowsConfig,
+    /// Apply window behaviour settings now, and save them.
+    SetWindowsConfig { settings: windows::WindowSettings },
     /// What the live-update watcher has applied: the version stamp it last
     /// saw, and whether the running compositor's own binary was replaced
     /// (so window handling waits for the next log-in). Settings reads this
@@ -314,6 +319,7 @@ pub enum Response {
     Frames { redraws: u64, painted: u64, pointer: u64 },
     Outputs { outputs: Vec<OutputInfo> },
     Pointer { settings: pointer::PointerSettings, devices: Vec<pointer::PointerDevice> },
+    WindowsConfig { settings: windows::WindowSettings },
     Idle { settings: idle::IdleSettings, has_battery: bool, on_battery: bool },
     /// `stamp` is the version the package's postinst last wrote (none until
     /// the first upgrade); `comp_changed` is whether the running compositor
