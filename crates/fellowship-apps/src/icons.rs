@@ -1,13 +1,14 @@
 //! Finds icons by name in the installed icon themes.
 //!
-//! Scans the themes once at start-up and keeps the best file per name:
-//! Breeze Dark first (the panel is dark), then Breeze, then hicolor, then
-//! /usr/share/pixmaps. Scalable SVGs win; otherwise the size nearest 48 px.
+//! Scans the themes once at start-up and keeps the best file per name: the
+//! icon set chosen in Settings → Icons and what it inherits, then Breeze Dark
+//! (the panel is dark), Breeze and hicolor, then /usr/share/pixmaps
+//! (`fellowship_theme::icons::chain`). Scalable SVGs win; otherwise the size
+//! nearest 48 px. Load again after a theme reload to follow a new choice.
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
-const THEMES: [&str; 3] = ["breeze-dark", "breeze", "hicolor"];
 
 /// Every icon file found, by name.
 #[derive(Default)]
@@ -16,7 +17,14 @@ pub struct IconFiles {
 }
 
 impl IconFiles {
+    /// The session's icons: the chosen set's chain (Settings → Icons).
     pub fn load() -> Self {
+        Self::load_from(&fellowship_theme::icons::chain())
+    }
+
+    /// Icons from the given theme folders, first found wins: Settings uses
+    /// this to show a set before it is chosen.
+    pub fn load_from(chain: &[String]) -> Self {
         let started = std::time::Instant::now();
         let mut roots = Vec::new();
         if let Some(home) = std::env::var_os("HOME").map(PathBuf::from) {
@@ -32,7 +40,7 @@ impl IconFiles {
         }
 
         let mut files = HashMap::new();
-        for theme in THEMES {
+        for theme in chain {
             let mut found: HashMap<String, (u32, PathBuf)> = HashMap::new();
             for root in &roots {
                 walk(&root.join(theme), &mut found);
