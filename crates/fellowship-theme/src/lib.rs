@@ -516,10 +516,11 @@ pub fn wallpaper_fit() -> wallpaper::Fit {
     wallpaper::saved().fit
 }
 
-/// Read the chosen theme and mode again, after Settings changed them or the
-/// day turned. Returns the theme now in use.
+/// Read the chosen theme, mode and text choice again, after Settings changed
+/// them or the day turned. Returns the theme now in use.
 pub fn reload() -> Current {
     *mode_cell().write().unwrap_or_else(|e| e.into_inner()) = Some(mode::now());
+    fonts::reload();
     let fresh: Current = std::sync::Arc::new(load_chosen());
     *current_cell().write().unwrap_or_else(|e| e.into_inner()) = Some(fresh.clone());
     fresh
