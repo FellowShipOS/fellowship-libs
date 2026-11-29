@@ -453,8 +453,12 @@ pub fn reserved_reason(combo: &KeyCombo) -> Option<&'static str> {
 }
 
 pub fn parse(text: &str) -> (ShortcutsConfig, Vec<String>) {
-    let mut cfg = ShortcutsConfig::default();
     let mut problems = Vec::new();
+    // Pass 1: parse valid non-reserved entries, keeping the last entry per
+    // action while remembering its line number so swaps and replacements
+    // (e.g. moving Super+M from toggle-maximize to close-window) don't collide
+    // with untouched defaults from later lines.
+    let mut parsed: BTreeMap<ShortcutAction, (usize, Option<KeyCombo>)> = BTreeMap::new();
     for (n, raw) in text.lines().enumerate() {
         let line = raw.split('#').next().unwrap_or("").trim();
         if line.is_empty() {
@@ -470,22 +474,54 @@ pub fn parse(text: &str) -> (ShortcutsConfig, Vec<String>) {
         };
         let value = value.trim();
         if matches!(value.to_lowercase().as_str(), "none" | "disabled" | "off") {
-            cfg.set(action, None);
+            parsed.insert(action, (n + 1, None));
             continue;
         }
         match KeyCombo::parse(value) {
             Some(combo) => {
-                if let Some(conflict) = cfg.conflict_for(action, &combo) {
-                    let why = match conflict {
-                        Conflict::Action(other) => format!("already used by {}", other.key()),
-                        Conflict::Reserved(reason) => format!("reserved for {reason}"),
-                    };
-                    problems.push(format!("line {}: {} ({why}), keeping default", n + 1, combo));
+                if let Some(reason) = reserved_reason(&combo) {
+                    problems.push(format!(
+                        "line {}: {} (reserved for {reason}), keeping default",
+                        n + 1,
+                        combo
+                    ));
                 } else {
-                    cfg.set(action, Some(combo));
+                    parsed.insert(action, (n + 1, Some(combo)));
                 }
             }
             None => problems.push(format!("line {}: invalid shortcut '{value}'", n + 1)),
+        }
+    }
+
+    // Pass 2: seed untouched actions with their defaults, leave parsed actions
+    // unassigned until applied in file order so swaps resolve cleanly.
+    let mut cfg = ShortcutsConfig { bindings: BTreeMap::new() };
+    for action in ShortcutAction::ALL {
+        let initial = if parsed.contains_key(&action) { None } else { Some(action.default_combo()) };
+        cfg.set(action, initial);
+    }
+
+    let mut ordered: Vec<(usize, ShortcutAction, Option<KeyCombo>)> =
+        parsed.into_iter().map(|(action, (line_no, combo))| (line_no, action, combo)).collect();
+    ordered.sort_by_key(|(line_no, _, _)| *line_no);
+
+    for (line_no, action, opt_combo) in ordered {
+        let Some(combo) = opt_combo else {
+            cfg.set(action, None);
+            continue;
+        };
+        if let Some(conflict) = cfg.conflict_for(action, &combo) {
+            let why = match conflict {
+                Conflict::Action(other) => format!("already used by {}", other.key()),
+                Conflict::Reserved(reason) => format!("reserved for {reason}"),
+            };
+            problems.push(format!("line {line_no}: {combo} ({why}), keeping default"));
+            let fallback = action.default_combo();
+            if cfg.conflict_for(action, &fallback).is_none() {
+                cfg.set(action, Some(fallback));
+            }
+        } else {
+            cfg.set(action, Some(combo));
         }
     }
     (cfg, problems)
@@ -549,5 +585,33 @@ mod tests {
         // Print and F-keys are allowed standalone.
         assert!(KeyCombo::parse("Print").is_some());
         assert!(KeyCombo::parse("F12").is_some());
+    }
+
+    #[test]
+    fn swapped_and_replaced_shortcuts_round_trip_without_false_conflicts() {
+        // Replacement where the new owner appears earlier in ShortcutAction::ALL.
+        let mut replaced = ShortcutsConfig::default();
+        replaced.set(ShortcutAction::CloseWindow, KeyCombo::parse("Super+M"));
+        replaced.set(ShortcutAction::ToggleMaximize, None);
+        assert!(replaced.validate().is_ok());
+        let (back, problems) = parse(&format(&replaced));
+        assert!(problems.is_empty(), "{problems:?}");
+        assert_eq!(back, replaced);
+
+        // Swap the two The Grey shortcuts.
+        let mut swapped = ShortcutsConfig::default();
+        swapped.set(ShortcutAction::OpenTaskManager, KeyCombo::parse("Ctrl+Shift+Esc"));
+        swapped.set(ShortcutAction::OpenTaskManagerAlt, KeyCombo::parse("Ctrl+Alt+Delete"));
+        assert!(swapped.validate().is_ok());
+        let (back, problems) = parse(&format(&swapped));
+        assert!(problems.is_empty(), "{problems:?}");
+        assert_eq!(back, swapped);
+
+        // Genuine conflict in a hand-edited file still produces a valid config.
+        let (cfg, problems) = parse("close-window = Super+M\n");
+        assert_eq!(problems.len(), 1, "{problems:?}");
+        assert!(cfg.validate().is_ok());
+        assert_eq!(cfg.get(ShortcutAction::CloseWindow).unwrap().display_string(), "Super+Q");
+        assert_eq!(cfg.get(ShortcutAction::ToggleMaximize).unwrap().display_string(), "Super+M");
     }
 }
