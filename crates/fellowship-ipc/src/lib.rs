@@ -18,6 +18,7 @@ pub mod pointer;
 pub mod release;
 pub mod update_schedule;
 pub mod screenshots;
+pub mod shortcuts;
 pub mod volume;
 pub mod windows;
 
@@ -209,6 +210,14 @@ pub enum Request {
     WindowsConfig,
     /// Apply window behaviour settings now, and save them.
     SetWindowsConfig { settings: windows::WindowSettings },
+    /// The desktop keyboard shortcuts.
+    Shortcuts,
+    /// Apply new desktop keyboard shortcuts live, and save them.
+    SetShortcuts { config: shortcuts::ShortcutsConfig },
+    /// Temporarily pass shortcut keys directly to the focused window while
+    /// Settings is capturing a new key combination. Cleared automatically on
+    /// focus change, close or lock.
+    SetShortcutCapture { active: bool },
     /// What the live-update watcher has applied: the version stamp it last
     /// saw, and whether the running compositor's own binary was replaced
     /// (so window handling waits for the next log-in). Settings reads this
@@ -320,6 +329,7 @@ pub enum Response {
     Outputs { outputs: Vec<OutputInfo> },
     Pointer { settings: pointer::PointerSettings, devices: Vec<pointer::PointerDevice> },
     WindowsConfig { settings: windows::WindowSettings },
+    Shortcuts { config: shortcuts::ShortcutsConfig },
     Idle { settings: idle::IdleSettings, has_battery: bool, on_battery: bool },
     /// `stamp` is the version the package's postinst last wrote (none until
     /// the first upgrade); `comp_changed` is whether the running compositor
