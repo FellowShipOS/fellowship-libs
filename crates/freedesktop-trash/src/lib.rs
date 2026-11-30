@@ -40,9 +40,19 @@ fn uid() -> u32 {
     unsafe { libc::getuid() }
 }
 
+/// The disk an item is on, told by the folder holding it. On an overlay
+/// filesystem (a live session's root) a file can report the device of the
+/// layer it came from while every folder reports the overlay's, so asking the
+/// file itself sent items from a home folder to a `.Trash-UID` beside them.
+fn disk_of(path: &Path) -> std::io::Result<u64> {
+    std::fs::symlink_metadata(path)?;
+    let folder = path.parent().filter(|p| !p.as_os_str().is_empty()).unwrap_or(Path::new("."));
+    Ok(std::fs::metadata(folder)?.dev())
+}
+
 /// The top of the disk a path is on: the highest folder still on its device.
 fn top_of_disk(path: &Path) -> Option<PathBuf> {
-    let dev = std::fs::symlink_metadata(path).ok()?.dev();
+    let dev = disk_of(path).ok()?;
     let mut top = path.parent()?.to_path_buf();
     while let Some(up) = top.parent() {
         match std::fs::metadata(up) {
@@ -59,7 +69,7 @@ fn trash_for(path: &Path) -> Result<(PathBuf, PathBuf), String> {
     let home = home_trash();
     let _ = std::fs::create_dir_all(home.join("files"));
     let _ = std::fs::create_dir_all(home.join("info"));
-    let item_dev = std::fs::symlink_metadata(path).map_err(|e| format!("{}: {e}", path.display()))?.dev();
+    let item_dev = disk_of(path).map_err(|e| format!("{}: {e}", path.display()))?;
     if std::fs::metadata(&home).map(|m| m.dev()).ok() == Some(item_dev) {
         return Ok((home, path.to_path_buf()));
     }
