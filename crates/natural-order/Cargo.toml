@@ -1,0 +1,7 @@
+[package]
+name = "natural-order"
+description = "Natural file name order shared by Strider and Westlight"
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
