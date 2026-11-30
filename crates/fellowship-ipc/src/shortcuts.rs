@@ -42,10 +42,12 @@ pub enum ShortcutAction {
     ResizeWider,
     ResizeShorter,
     ResizeTaller,
+    ScreenLeft,
+    ScreenRight,
 }
 
 impl ShortcutAction {
-    pub const ALL: [ShortcutAction; 22] = [
+    pub const ALL: [ShortcutAction; 24] = [
         ShortcutAction::LockScreen,
         ShortcutAction::OpenTaskManager,
         ShortcutAction::OpenTaskManagerAlt,
@@ -68,6 +70,8 @@ impl ShortcutAction {
         ShortcutAction::ResizeWider,
         ShortcutAction::ResizeShorter,
         ShortcutAction::ResizeTaller,
+        ShortcutAction::ScreenLeft,
+        ShortcutAction::ScreenRight,
     ];
 
     pub fn key(self) -> &'static str {
@@ -94,6 +98,8 @@ impl ShortcutAction {
             Self::ResizeWider => "resize-wider",
             Self::ResizeShorter => "resize-shorter",
             Self::ResizeTaller => "resize-taller",
+            Self::ScreenLeft => "screen-left",
+            Self::ScreenRight => "screen-right",
         }
     }
 
@@ -125,6 +131,8 @@ impl ShortcutAction {
             Self::ResizeWider => "Make window wider",
             Self::ResizeShorter => "Make window shorter",
             Self::ResizeTaller => "Make window taller",
+            Self::ScreenLeft => "Move window to the screen on the left",
+            Self::ScreenRight => "Move window to the screen on the right",
         }
     }
 
@@ -169,6 +177,8 @@ impl ShortcutAction {
             Self::ResizeWider => super_shift("Right"),
             Self::ResizeShorter => super_shift("Up"),
             Self::ResizeTaller => super_shift("Down"),
+            Self::ScreenLeft => KeyCombo { ctrl: false, alt: true, shift: true, super_key: true, key: "Left".into() },
+            Self::ScreenRight => KeyCombo { ctrl: false, alt: true, shift: true, super_key: true, key: "Right".into() },
         }
     }
 }
