@@ -100,6 +100,28 @@ pub enum ShellRequest {
     /// Whether any visible window currently overlaps the dock's footprint at
     /// the bottom of the screen, for the dock's dodge-windows mode.
     DockOverlap { overlapped: bool },
+    /// The screens now: sent when the shell connects and whenever one is
+    /// plugged in, taken away, moved, or made the primary one. The shell
+    /// puts a top bar on each and the dock on the primary one.
+    Screens { screens: Vec<ScreenInfo> },
+}
+
+/// One screen, as the shell needs it: its connector name, where it sits in
+/// the desktop (logical pixels) and whether it is the primary one.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ScreenInfo {
+    pub name: String,
+    pub primary: bool,
+    pub x: i32,
+    pub y: i32,
+    pub width: i32,
+    pub height: i32,
+    /// A window is fullscreen on it: its bars step aside.
+    #[serde(default)]
+    pub fullscreen: bool,
+    /// The pointer is on it (as of when this was sent).
+    #[serde(default)]
+    pub pointer: bool,
 }
 
 /// A window action the shell asks the compositor to perform, from a title-bar
@@ -195,6 +217,19 @@ pub enum Request {
     WindowAction { id: u64, action: WindowAction },
     /// The screens: what each can do and what it is doing.
     Outputs,
+    /// The screens, as the shell is told about them (`ShellRequest::Screens`);
+    /// a shell started mid-session asks for them.
+    Screens,
+    /// Try an arrangement: where each screen sits, which is primary, which
+    /// are on and how each is turned. Reverts like `ConfigureOutput` unless
+    /// confirmed.
+    ConfigureLayout { screens: Vec<LayoutEntry> },
+    /// Show each screen's name in large type on that screen for a moment.
+    IdentifyScreens,
+    /// Test only (`--test-ipc`, nested backend): take a screen away as if its
+    /// cable had been pulled, or bring it back.
+    TestUnplug { name: String },
+    TestPlug { name: String },
     /// Try a mode and scale on a screen. It reverts on its own unless
     /// `ConfirmOutput` comes within `REVERT_SECONDS`.
     ConfigureOutput { name: String, mode: ModeInfo, scale: f64 },
@@ -301,6 +336,76 @@ pub struct OutputInfo {
     /// Seconds left before a change being tried is undone; none when nothing
     /// is waiting to be confirmed.
     pub revert_in: Option<u32>,
+    /// Where it sits in the desktop, in logical pixels.
+    #[serde(default)]
+    pub x: i32,
+    #[serde(default)]
+    pub y: i32,
+    /// The dock and notifications go on this one.
+    #[serde(default)]
+    pub primary: bool,
+    /// Switched on. A screen switched off in Settings is still listed.
+    #[serde(default = "yes")]
+    pub enabled: bool,
+    /// How it is turned.
+    #[serde(default)]
+    pub transform: Rotation,
+    /// What its arrangement is remembered by (make, model and serial).
+    #[serde(default)]
+    pub id: String,
+    /// "Make Model", for people.
+    #[serde(default)]
+    pub label: String,
+}
+
+fn yes() -> bool {
+    true
+}
+
+/// How a screen is turned, clockwise.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum Rotation {
+    #[default]
+    Normal,
+    /// Turned a quarter clockwise: the top of the picture is on the right.
+    Right,
+    UpsideDown,
+    /// Turned a quarter anticlockwise: the top is on the left.
+    Left,
+}
+
+impl Rotation {
+    pub const ALL: [Rotation; 4] = [Rotation::Normal, Rotation::Left, Rotation::UpsideDown, Rotation::Right];
+
+    pub fn word(self) -> &'static str {
+        match self {
+            Rotation::Normal => "normal",
+            Rotation::Right => "right",
+            Rotation::UpsideDown => "upside-down",
+            Rotation::Left => "left",
+        }
+    }
+
+    pub fn from_word(word: &str) -> Option<Self> {
+        Self::ALL.into_iter().find(|r| r.word() == word)
+    }
+
+    /// Whether width and height swap.
+    pub fn sideways(self) -> bool {
+        matches!(self, Rotation::Left | Rotation::Right)
+    }
+}
+
+/// One screen's place in an arrangement being tried.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct LayoutEntry {
+    pub name: String,
+    pub x: i32,
+    pub y: i32,
+    pub primary: bool,
+    pub enabled: bool,
+    pub transform: Rotation,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -327,6 +432,7 @@ pub enum Response {
     /// screen too, and they are not the pointer's doing.
     Frames { redraws: u64, painted: u64, pointer: u64 },
     Outputs { outputs: Vec<OutputInfo> },
+    Screens { screens: Vec<ScreenInfo> },
     Pointer { settings: pointer::PointerSettings, devices: Vec<pointer::PointerDevice> },
     WindowsConfig { settings: windows::WindowSettings },
     Shortcuts { config: shortcuts::ShortcutsConfig },
@@ -365,10 +471,14 @@ pub struct LayerInfo {
     /// Whether the surface has drawn anything yet.
     pub drawn: bool,
     pub layer: String,
+    /// Where it is on its screen (from the screen's top-left corner).
     pub x: i32,
     pub y: i32,
     pub width: i32,
     pub height: i32,
+    /// The screen it is on.
+    #[serde(default)]
+    pub output: String,
 }
 
 /// Send one request and wait for the answer.

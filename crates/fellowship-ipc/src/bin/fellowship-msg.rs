@@ -23,6 +23,13 @@
 //!                                       reverts after 15 s unless confirmed
 //!   fellowship-msg output-confirm       keep the change and save it
 //!   fellowship-msg output-revert        undo it now
+//!   fellowship-msg screens              the screens as the shell sees them
+//!   fellowship-msg layout NAME@X,Y[,primary][,off][,left|right|upside-down]...
+//!                                       try an arrangement (reverts like
+//!                                       output-set unless confirmed)
+//!   fellowship-msg identify             show each screen's name on it
+//!   fellowship-msg test-unplug NAME     nested, --test-ipc: pull a screen
+//!   fellowship-msg test-plug NAME       and plug it back in
 //!   fellowship-msg share screen NAME [APP] | share window ID [APP]
 //!                                       share as the portal would, without asking;
 //!                                       answers once the PipeWire stream has started
@@ -171,6 +178,27 @@ fn run() -> anyhow::Result<()> {
             );
         }
         "output-confirm" => expect_ok(send(&socket, &Request::ConfirmOutput)?)?,
+        "screens" => {
+            let response = send(&socket, &Request::Screens)?;
+            println!("{}", serde_json::to_string_pretty(&response)?);
+        }
+        "layout" => {
+            let screens = rest.iter().map(|one| layout_entry(one)).collect::<anyhow::Result<Vec<_>>>()?;
+            expect_ok(send(&socket, &Request::ConfigureLayout { screens })?)?;
+            println!(
+                "applied; reverts in {}s unless confirmed with: fellowship-msg output-confirm",
+                fellowship_ipc::REVERT_SECONDS
+            );
+        }
+        "identify" => expect_ok(send(&socket, &Request::IdentifyScreens)?)?,
+        "test-unplug" => {
+            let name = rest.first().context("missing screen name")?.clone();
+            expect_ok(send(&socket, &Request::TestUnplug { name })?)?
+        }
+        "test-plug" => {
+            let name = rest.first().context("missing screen name")?.clone();
+            expect_ok(send(&socket, &Request::TestPlug { name })?)?
+        }
         "output-revert" => expect_ok(send(&socket, &Request::RevertOutput)?)?,
         "move" => pointer(&socket, num(rest.first())?, num(rest.get(1))?)?,
         "click" => {
@@ -260,4 +288,31 @@ fn run() -> anyhow::Result<()> {
         other => bail!("unknown command {other}"),
     }
     Ok(())
+}
+
+/// `NAME@X,Y[,primary][,off][,left|right|upside-down]`.
+fn layout_entry(text: &str) -> anyhow::Result<fellowship_ipc::LayoutEntry> {
+    let (name, rest) = text.split_once('@').context("expected NAME@X,Y")?;
+    let mut parts = rest.split(',');
+    let x = parts.next().context("expected NAME@X,Y")?.parse()?;
+    let y = parts.next().context("expected NAME@X,Y")?.parse()?;
+    let mut entry = fellowship_ipc::LayoutEntry {
+        name: name.to_string(),
+        x,
+        y,
+        primary: false,
+        enabled: true,
+        transform: fellowship_ipc::Rotation::Normal,
+    };
+    for word in parts {
+        match word {
+            "primary" => entry.primary = true,
+            "off" => entry.enabled = false,
+            other => {
+                entry.transform = fellowship_ipc::Rotation::from_word(other)
+                    .with_context(|| format!("{other:?} is not primary, off, left, right or upside-down"))?
+            }
+        }
+    }
+    Ok(entry)
 }
