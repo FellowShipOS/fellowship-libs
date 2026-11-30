@@ -21,6 +21,11 @@
 //!                                       reverts after 15 s unless confirmed
 //!   fellowship-msg output-confirm       keep the change and save it
 //!   fellowship-msg output-revert        undo it now
+//!   fellowship-msg share screen NAME [APP] | share window ID [APP]
+//!                                       share as the portal would, without asking;
+//!                                       answers once the PipeWire stream has started
+//!   fellowship-msg shares               what is being shared
+//!   fellowship-msg stop-shares          stop sharing everything, as the bar's Stop
 
 use std::path::{Path, PathBuf};
 use std::thread::sleep;
@@ -126,6 +131,26 @@ fn run() -> anyhow::Result<()> {
             let response = send(&socket, &Request::Outputs)?;
             println!("{}", serde_json::to_string_pretty(&response)?);
         }
+        "share" => {
+            let what = rest.first().context("missing what to share: screen NAME or window ID")?;
+            let target = match what.as_str() {
+                "screen" => fellowship_ipc::CastTarget::Screen {
+                    name: rest.get(1).context("missing screen name; see: fellowship-msg outputs")?.clone(),
+                },
+                "window" => fellowship_ipc::CastTarget::Window {
+                    id: rest.get(1).context("missing window id; see: fellowship-msg windows")?.parse()?,
+                },
+                other => bail!("share screen NAME or share window ID, not {other}"),
+            };
+            let app = rest.get(2).cloned().unwrap_or_else(|| "fellowship-msg".into());
+            let response = send(&socket, &Request::StartCast { target, app, cursor: true })?;
+            println!("{}", serde_json::to_string_pretty(&response)?);
+        }
+        "shares" => {
+            let response = send(&socket, &Request::Casts)?;
+            println!("{}", serde_json::to_string_pretty(&response)?);
+        }
+        "stop-shares" => expect_ok(send(&socket, &Request::StopCasts)?)?,
         "output-set" => {
             let name = rest.first().context("missing output name, e.g. eDP-1")?.clone();
             let mode = rest
