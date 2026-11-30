@@ -93,6 +93,8 @@ pub enum ShellRequest {
     /// The theme or the mode changed: read the colours again and fade the
     /// new wallpaper in, without restarting.
     ThemeChanged,
+    /// The virtual desktops changed: how many, or which is showing.
+    Desktops { count: usize, current: usize },
     /// What is being shared now; none when sharing stops.
     Sharing { casts: Vec<CastInfo> },
     /// A screenshot was saved: say so, with a button that opens it.
@@ -214,6 +216,19 @@ pub enum Request {
     },
     /// Put the dock's window cards away now.
     HideDockCards,
+    /// How many virtual desktops there are, and which is showing.
+    Desktops,
+    /// Go to a virtual desktop (counting from 0).
+    SwitchDesktop { desktop: usize },
+    /// Bring forward the most recently used window among every window with
+    /// one of `app_ids` (or, without an app id, this `title`), going to its
+    /// desktop first. The dock's click on an app whose windows are all on
+    /// other desktops.
+    ActivateApp {
+        app_ids: Vec<String>,
+        #[serde(default)]
+        title: Option<String>,
+    },
     /// Whether window cards are showing, and for which windows.
     DockCardsShown,
     /// Save a small PNG of what would be shared.
@@ -450,6 +465,9 @@ pub enum Response {
     Cursor { shape: String },
     CastStarted { id: u64, node: u32, x: i32, y: i32, width: i32, height: i32 },
     Casts { casts: Vec<CastInfo> },
+    /// The virtual desktops: how many, which is showing (from 0), and which
+    /// desktop each window is on.
+    Desktops { count: usize, current: usize, windows: Vec<(u64, usize)> },
     /// The dock's window cards, in order; empty when none are up. Places
     /// are on the desktop: x, y, width, height.
     DockCards { cards: Vec<DockCardInfo>, row: Option<(i32, i32, i32, i32)> },
