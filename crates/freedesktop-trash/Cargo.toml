@@ -1,0 +1,9 @@
+[package]
+name = "freedesktop-trash"
+description = "The freedesktop Trash, shared by Strider and Westlight"
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
+chrono = { version = "0.4", default-features = false, features = ["clock"] }
+libc = "0.2"
