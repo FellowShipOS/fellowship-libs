@@ -16,6 +16,7 @@ use std::sync::RwLock;
 use serde::Deserialize;
 
 pub mod fonts;
+pub mod icons;
 pub mod greeter;
 pub mod mode;
 pub mod wallpaper;
@@ -516,10 +517,18 @@ pub fn wallpaper_fit() -> wallpaper::Fit {
     wallpaper::saved().fit
 }
 
-/// Read the chosen theme and mode again, after Settings changed them or the
-/// day turned. Returns the theme now in use.
+/// Whether Settings saved a new text choice or icon set since they were last
+/// read: apps that poll call this on their tick and [`reload`] when it says so.
+pub fn choices_changed() -> bool {
+    fonts::saved() != fonts::current() || icons::saved() != icons::current()
+}
+
+/// Read the chosen theme, mode, text choice and icon set again, after Settings changed
+/// them or the day turned. Returns the theme now in use.
 pub fn reload() -> Current {
     *mode_cell().write().unwrap_or_else(|e| e.into_inner()) = Some(mode::now());
+    fonts::reload();
+    icons::reload();
     let fresh: Current = std::sync::Arc::new(load_chosen());
     *current_cell().write().unwrap_or_else(|e| e.into_inner()) = Some(fresh.clone());
     fresh
