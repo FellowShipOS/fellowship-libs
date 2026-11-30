@@ -1,5 +1,6 @@
 //! Window behaviour settings: edge snapping when dragging a window to a
-//! screen edge, and what double-clicking a title bar does.
+//! screen edge, what double-clicking a title bar does, and how many virtual
+//! desktops there are.
 //!
 //! Kept in `~/.config/fellowship/windows` (`$FELLOWSHIP_WINDOWS_FILE`), read
 //! by the compositor at startup and updated live over the control socket from
@@ -74,6 +75,25 @@ pub struct WindowSettings {
     /// Action taken when double-clicking a Fellowship-drawn title bar.
     #[serde(default)]
     pub titlebar_double_click: TitlebarDoubleClick,
+    /// How many virtual desktops, 1 (the default: none to switch between) to
+    /// `MOST_DESKTOPS`.
+    #[serde(default = "default_desktops")]
+    pub desktops: u8,
+}
+
+/// The most virtual desktops Settings offers.
+pub const MOST_DESKTOPS: u8 = 4;
+
+fn default_desktops() -> u8 {
+    1
+}
+
+impl WindowSettings {
+    /// The number of desktops, within 1 and `MOST_DESKTOPS` whatever the
+    /// file said.
+    pub fn desktop_count(&self) -> usize {
+        self.desktops.clamp(1, MOST_DESKTOPS) as usize
+    }
 }
 
 fn default_edge_snapping() -> bool {
@@ -85,6 +105,7 @@ impl Default for WindowSettings {
         WindowSettings {
             edge_snapping: default_edge_snapping(),
             titlebar_double_click: TitlebarDoubleClick::Maximize,
+            desktops: default_desktops(),
         }
     }
 }
@@ -122,6 +143,10 @@ pub fn parse(text: &str) -> (WindowSettings, Vec<String>) {
                     None => problems.push(format!("line {}: unknown titlebar-double-click '{value}'", n + 1)),
                 }
             }
+            "desktops" => match value.parse::<u8>() {
+                Ok(v) if (1..=MOST_DESKTOPS).contains(&v) => s.desktops = v,
+                _ => problems.push(format!("line {}: desktops must be 1 to {MOST_DESKTOPS}, not '{value}'", n + 1)),
+            },
             other => problems.push(format!("line {}: unknown setting '{other}'", n + 1)),
         }
     }
@@ -130,9 +155,10 @@ pub fn parse(text: &str) -> (WindowSettings, Vec<String>) {
 
 pub fn format(s: &WindowSettings) -> String {
     format!(
-        "edge-snapping = {}\ntitlebar-double-click = {}\n",
+        "edge-snapping = {}\ntitlebar-double-click = {}\ndesktops = {}\n",
         if s.edge_snapping { "true" } else { "false" },
         s.titlebar_double_click.key(),
+        s.desktop_count(),
     )
 }
 
@@ -151,10 +177,12 @@ mod tests {
     fn settings_round_trip_through_config_format() {
         for action in TitlebarDoubleClick::ALL {
             for snap in [true, false] {
-                let s = WindowSettings { edge_snapping: snap, titlebar_double_click: action };
-                let (back, problems) = parse(&format(&s));
-                assert!(problems.is_empty(), "{problems:?}");
-                assert_eq!(back, s);
+                for desktops in 1..=MOST_DESKTOPS {
+                    let s = WindowSettings { edge_snapping: snap, titlebar_double_click: action, desktops };
+                    let (back, problems) = parse(&format(&s));
+                    assert!(problems.is_empty(), "{problems:?}");
+                    assert_eq!(back, s);
+                }
             }
         }
     }
@@ -171,5 +199,18 @@ not-a-line
         assert!(!s.edge_snapping);
         assert_eq!(s.titlebar_double_click, TitlebarDoubleClick::Maximize);
         assert_eq!(problems.len(), 2);
+    }
+
+    #[test]
+    fn desktops_default_to_one_and_stay_in_range() {
+        assert_eq!(WindowSettings::default().desktop_count(), 1);
+        let (s, problems) = parse("desktops = 3\n");
+        assert!(problems.is_empty());
+        assert_eq!(s.desktop_count(), 3);
+        let (s, problems) = parse("desktops = 9\n");
+        assert_eq!(problems.len(), 1);
+        assert_eq!(s.desktop_count(), 1);
+        let odd = WindowSettings { desktops: 0, ..WindowSettings::default() };
+        assert_eq!(odd.desktop_count(), 1);
     }
 }

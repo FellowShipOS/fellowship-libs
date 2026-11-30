@@ -44,10 +44,14 @@ pub enum ShortcutAction {
     ResizeTaller,
     ScreenLeft,
     ScreenRight,
+    DesktopLeft,
+    DesktopRight,
+    WindowToDesktopLeft,
+    WindowToDesktopRight,
 }
 
 impl ShortcutAction {
-    pub const ALL: [ShortcutAction; 24] = [
+    pub const ALL: [ShortcutAction; 28] = [
         ShortcutAction::LockScreen,
         ShortcutAction::OpenTaskManager,
         ShortcutAction::OpenTaskManagerAlt,
@@ -72,6 +76,10 @@ impl ShortcutAction {
         ShortcutAction::ResizeTaller,
         ShortcutAction::ScreenLeft,
         ShortcutAction::ScreenRight,
+        ShortcutAction::DesktopLeft,
+        ShortcutAction::DesktopRight,
+        ShortcutAction::WindowToDesktopLeft,
+        ShortcutAction::WindowToDesktopRight,
     ];
 
     pub fn key(self) -> &'static str {
@@ -100,6 +108,10 @@ impl ShortcutAction {
             Self::ResizeTaller => "resize-taller",
             Self::ScreenLeft => "screen-left",
             Self::ScreenRight => "screen-right",
+            Self::DesktopLeft => "desktop-left",
+            Self::DesktopRight => "desktop-right",
+            Self::WindowToDesktopLeft => "window-to-desktop-left",
+            Self::WindowToDesktopRight => "window-to-desktop-right",
         }
     }
 
@@ -133,6 +145,10 @@ impl ShortcutAction {
             Self::ResizeTaller => "Make window taller",
             Self::ScreenLeft => "Move window to the screen on the left",
             Self::ScreenRight => "Move window to the screen on the right",
+            Self::DesktopLeft => "Go to the desktop on the left",
+            Self::DesktopRight => "Go to the desktop on the right",
+            Self::WindowToDesktopLeft => "Take window to the desktop on the left",
+            Self::WindowToDesktopRight => "Take window to the desktop on the right",
         }
     }
 
@@ -179,6 +195,12 @@ impl ShortcutAction {
             Self::ResizeTaller => super_shift("Down"),
             Self::ScreenLeft => KeyCombo { ctrl: false, alt: true, shift: true, super_key: true, key: "Left".into() },
             Self::ScreenRight => KeyCombo { ctrl: false, alt: true, shift: true, super_key: true, key: "Right".into() },
+            // Cinnamon's: Super+Ctrl and Super+Shift with the arrows are
+            // already snapping and resizing.
+            Self::DesktopLeft => KeyCombo { ctrl: true, alt: true, shift: false, super_key: false, key: "Left".into() },
+            Self::DesktopRight => KeyCombo { ctrl: true, alt: true, shift: false, super_key: false, key: "Right".into() },
+            Self::WindowToDesktopLeft => KeyCombo { ctrl: true, alt: true, shift: true, super_key: false, key: "Left".into() },
+            Self::WindowToDesktopRight => KeyCombo { ctrl: true, alt: true, shift: true, super_key: false, key: "Right".into() },
         }
     }
 }

@@ -36,6 +36,10 @@
 //!   fellowship-msg shares               what is being shared
 //!   fellowship-msg stop-shares          stop sharing everything, as the bar's Stop
 //!   fellowship-msg dock-cards           the window cards over a dock icon, if any are up
+//!   fellowship-msg desktops             how many desktops, which is showing, each window's
+//!   fellowship-msg desktop N            go to desktop N (from 1)
+//!   fellowship-msg set-desktops N       have N desktops, as Settings → Windows does
+//!   fellowship-msg activate-app APP_ID  bring the app's last-used window forward, on any desktop
 
 use std::path::{Path, PathBuf};
 use std::thread::sleep;
@@ -161,6 +165,27 @@ fn run() -> anyhow::Result<()> {
             println!("{}", serde_json::to_string_pretty(&response)?);
         }
         "stop-shares" => expect_ok(send(&socket, &Request::StopCasts)?)?,
+        "desktops" => {
+            let response = send(&socket, &Request::Desktops)?;
+            println!("{}", serde_json::to_string_pretty(&response)?);
+        }
+        "desktop" => {
+            let n: usize = rest.first().context("missing desktop number, from 1")?.parse()?;
+            let desktop = n.checked_sub(1).context("desktops count from 1")?;
+            expect_ok(send(&socket, &Request::SwitchDesktop { desktop })?)?;
+        }
+        "set-desktops" => {
+            let n: u8 = rest.first().context("missing how many desktops")?.parse()?;
+            let Response::WindowsConfig { mut settings } = send(&socket, &Request::WindowsConfig)? else {
+                bail!("the compositor did not say its window settings");
+            };
+            settings.desktops = n;
+            expect_ok(send(&socket, &Request::SetWindowsConfig { settings })?)?;
+        }
+        "activate-app" => {
+            let app = rest.first().context("missing app id")?.clone();
+            expect_ok(send(&socket, &Request::ActivateApp { app_ids: vec![app], title: None })?)?;
+        }
         "dock-cards" => {
             let response = send(&socket, &Request::DockCardsShown)?;
             println!("{}", serde_json::to_string_pretty(&response)?);
