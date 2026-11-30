@@ -201,6 +201,21 @@ pub enum Request {
     StopCasts,
     /// What is being shared.
     Casts,
+    /// Show an app's windows as cards over its dock icon: every window with
+    /// one of `app_ids`, or, for windows without an app id, this `title`.
+    /// `offset_x` is how far the pointer is right of the icon's centre. The
+    /// compositor puts the cards away itself when the pointer leaves them
+    /// and the icon.
+    DockCards {
+        app_ids: Vec<String>,
+        #[serde(default)]
+        title: Option<String>,
+        offset_x: i32,
+    },
+    /// Put the dock's window cards away now.
+    HideDockCards,
+    /// Whether window cards are showing, and for which windows.
+    DockCardsShown,
     /// Save a small PNG of what would be shared.
     Preview { target: CastTarget, path: String },
     /// Whether the shell is running, and its process id.
@@ -266,6 +281,14 @@ pub enum Request {
 pub enum CastTarget {
     Screen { name: String },
     Window { id: u64 },
+}
+
+/// One of the dock's window cards, and where it and its close button are.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct DockCardInfo {
+    pub id: u64,
+    pub card: (i32, i32, i32, i32),
+    pub close: (i32, i32, i32, i32),
 }
 
 /// One share.
@@ -427,6 +450,9 @@ pub enum Response {
     Cursor { shape: String },
     CastStarted { id: u64, node: u32, x: i32, y: i32, width: i32, height: i32 },
     Casts { casts: Vec<CastInfo> },
+    /// The dock's window cards, in order; empty when none are up. Places
+    /// are on the desktop: x, y, width, height.
+    DockCards { cards: Vec<DockCardInfo>, row: Option<(i32, i32, i32, i32)> },
     /// `pointer` counts the redraws the pointer asked for (motion, cursor
     /// shape), which a test can read on its own: other events repaint the
     /// screen too, and they are not the pointer's doing.

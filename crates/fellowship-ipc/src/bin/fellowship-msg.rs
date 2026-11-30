@@ -35,6 +35,7 @@
 //!                                       answers once the PipeWire stream has started
 //!   fellowship-msg shares               what is being shared
 //!   fellowship-msg stop-shares          stop sharing everything, as the bar's Stop
+//!   fellowship-msg dock-cards           the window cards over a dock icon, if any are up
 
 use std::path::{Path, PathBuf};
 use std::thread::sleep;
@@ -160,6 +161,10 @@ fn run() -> anyhow::Result<()> {
             println!("{}", serde_json::to_string_pretty(&response)?);
         }
         "stop-shares" => expect_ok(send(&socket, &Request::StopCasts)?)?,
+        "dock-cards" => {
+            let response = send(&socket, &Request::DockCardsShown)?;
+            println!("{}", serde_json::to_string_pretty(&response)?);
+        }
         "output-set" => {
             let name = rest.first().context("missing output name, e.g. eDP-1")?.clone();
             let mode = rest
