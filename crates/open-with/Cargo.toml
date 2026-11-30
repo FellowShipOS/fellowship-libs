@@ -1,0 +1,8 @@
+[package]
+name = "open-with"
+description = "The apps that open a type, through GIO; shared by Strider and Westlight"
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
+gio = "0.18"
