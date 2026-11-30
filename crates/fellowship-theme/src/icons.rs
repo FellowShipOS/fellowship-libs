@@ -8,9 +8,11 @@
 //!
 //! A set is chosen by its family; where the family has light and dark
 //! variants (Papirus-Dark, breeze-dark, elementary-xfce-dark) the one for the
-//! session's mode is used. With nothing chosen, the desktop looks as it
-//! always has: Breeze Dark, then Breeze, then hicolor, and GTK and Qt are
-//! left alone.
+//! session's mode is used. With nothing chosen, the Fellowship family is used
+//! (Chris, 2026-11-29): Fellowship in dark mode, Fellowship-Light in light,
+//! for the desktop and for GTK and Qt. Where it isn't installed (a build host),
+//! the desktop falls back to what it used before: Breeze Dark, Breeze and
+//! hicolor, with GTK and Qt left alone.
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
@@ -18,12 +20,17 @@ use std::sync::RwLock;
 
 use crate::Mode;
 
-/// What the desktop used before there was a choice, and still does without one.
+/// What every chain ends with, so an icon a set lacks still comes from
+/// somewhere; and all of it where the Fellowship family isn't installed.
 pub const DEFAULT_CHAIN: [&str; 3] = ["breeze-dark", "breeze", "hicolor"];
+
+/// The family used when none is chosen (`assets/icon-theme`).
+pub const DEFAULT_FAMILY: &str = "Fellowship";
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Choice {
-    /// The family's folder name (`Papirus`, `breeze`); `None`: the default.
+    /// The family's folder name (`Papirus`, `breeze`); `None`: the default,
+    /// [`DEFAULT_FAMILY`].
     pub set: Option<String>,
 }
 
@@ -216,12 +223,28 @@ pub fn families(installed: &HashMap<String, Installed>) -> Vec<Family> {
 
 /// The folder the chosen set uses in a mode, if one is chosen and installed.
 pub fn chosen_dir(choice: &Choice, mode: Mode, installed: &HashMap<String, Installed>) -> Option<String> {
-    let set = choice.set.as_ref()?;
-    families(installed).into_iter().find(|f| &f.dir == set).map(|f| f.for_mode(mode).to_string())
+    let set = effective_set(choice, installed)?;
+    family_dir(&set, mode, installed)
 }
 
-/// The folders to look in, in order: the chosen set and what it inherits,
+/// The family in use: the chosen one, or [`DEFAULT_FAMILY`] where it is
+/// installed. `None`: the old default chain, with GTK and Qt left alone.
+pub fn effective_set(choice: &Choice, installed: &HashMap<String, Installed>) -> Option<String> {
+    match &choice.set {
+        Some(set) => Some(set.clone()),
+        None => installed.contains_key(DEFAULT_FAMILY).then(|| DEFAULT_FAMILY.to_string()),
+    }
+}
+
+/// A family's folder for a mode: `breeze` gives `breeze-dark` in dark mode.
+fn family_dir(dir: &str, mode: Mode, installed: &HashMap<String, Installed>) -> Option<String> {
+    families(installed).into_iter().find(|f| f.dir == dir).map(|f| f.for_mode(mode).to_string())
+}
+
+/// The folders to look in, in order: the set in use and what it inherits,
 /// then the default chain, so an icon a set lacks still comes from somewhere.
+/// What a set inherits is taken in the session's mode too, so a dark set
+/// that inherits `breeze` falls back to Breeze Dark, not light Breeze.
 pub fn chain_for(choice: &Choice, mode: Mode, installed: &HashMap<String, Installed>) -> Vec<String> {
     let mut chain: Vec<String> = Vec::new();
     if let Some(start) = chosen_dir(choice, mode, installed) {
@@ -232,7 +255,13 @@ pub fn chain_for(choice: &Choice, mode: Mode, installed: &HashMap<String, Instal
                 continue;
             }
             if let Some(theme) = installed.get(&dir) {
-                queue.extend(theme.inherits.iter().cloned());
+                for parent in &theme.inherits {
+                    let in_mode = family_dir(parent, mode, installed).filter(|d| d != &dir);
+                    if let Some(d) = in_mode {
+                        queue.push(d);
+                    }
+                    queue.push(parent.clone());
+                }
             }
             chain.push(dir);
         }
@@ -314,6 +343,27 @@ mod tests {
     fn a_set_that_is_gone_falls_back_to_the_default() {
         let c = Choice { set: Some("Faenza".into()) };
         assert_eq!(chain_for(&c, Mode::Dark, &sample()), DEFAULT_CHAIN.map(String::from).to_vec());
+    }
+
+    fn with_fellowship() -> HashMap<String, Installed> {
+        let mut themes = sample();
+        themes.extend([theme("Fellowship", &["breeze", "hicolor"]), theme("Fellowship-Light", &["breeze", "hicolor"])]);
+        themes
+    }
+
+    #[test]
+    fn nothing_chosen_is_fellowship_where_it_is_installed() {
+        let themes = with_fellowship();
+        assert_eq!(effective_set(&Choice::default(), &themes).as_deref(), Some(DEFAULT_FAMILY));
+        assert_eq!(chain_for(&Choice::default(), Mode::Dark, &themes), vec!["Fellowship", "breeze-dark", "breeze", "hicolor"]);
+        assert_eq!(chain_for(&Choice::default(), Mode::Light, &themes)[..2], ["Fellowship-Light", "breeze"]);
+    }
+
+    #[test]
+    fn breeze_chosen_stays_breeze_with_fellowship_installed() {
+        let c = Choice { set: Some("breeze".into()) };
+        assert_eq!(chain_for(&c, Mode::Dark, &with_fellowship())[0], "breeze-dark");
+        assert_eq!(chain_for(&c, Mode::Light, &with_fellowship())[0], "breeze");
     }
 
     #[test]
