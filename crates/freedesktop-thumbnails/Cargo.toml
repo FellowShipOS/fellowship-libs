@@ -1,0 +1,11 @@
+[package]
+name = "freedesktop-thumbnails"
+description = "The freedesktop thumbnail cache, shared by Strider and Westlight"
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
+futures-channel = "0.3"
+image = { version = "0.25", default-features = false, features = ["jpeg", "png", "webp", "gif", "bmp", "tiff"] }
+png = "0.18"
+tracing.workspace = true
