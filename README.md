@@ -1,0 +1,34 @@
+# fellowship-libs
+
+Small Rust crates shared by the FellowshipOS apps: Strider, the file manager
+in [fellowship-desktop](https://github.com/slackerchris/fellowship-desktop),
+and [Westlight](https://github.com/slackerchris/westlight), the image viewer.
+
+| Crate | What it does |
+| --- | --- |
+| `natural-order` | File name order as people expect it: "file2" before "file10", case and a leading dot ignored |
+| `freedesktop-trash` | The freedesktop.org Trash: moving to it with a record, and putting back |
+| `freedesktop-thumbnails` | The freedesktop.org thumbnail cache |
+| `open-with` | The apps that open a file type, through GIO |
+| `strider-view` | The note Strider leaves when it opens a file, so Westlight goes through the pictures in Strider's order |
+
+None of them depends on the Fellowship desktop, and each can be used alone.
+
+## Using them
+
+Take a crate from a release tag, never a branch:
+
+```toml
+[dependencies]
+natural-order = { git = "https://github.com/slackerchris/fellowship-libs", tag = "v0.1.0" }
+```
+
+and commit your `Cargo.lock`, which records the tag's commit.
+
+## Building
+
+```sh
+cargo test --workspace
+```
+
+`open-with` needs GLib's development files (`libglib2.0-dev` on Debian).
