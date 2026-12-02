@@ -1,0 +1,10 @@
+[package]
+name = "fellowship-theme"
+description = "FellowshipOS themes, read from the shared theme files in fellowshipos/themes"
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
+serde.workspace = true
+toml = "1.2"
+chrono = { version = "0.4", default-features = false, features = ["clock"] }
