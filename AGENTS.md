@@ -36,14 +36,17 @@ app uses (see README.md). They moved here from fellowship-desktop on
 
 ## Working on these crates together with an app
 
-Point the app at this checkout with an untracked `.cargo/config.toml` in the
-app's checkout:
+Point the app's build at this checkout instead of the tag. In
+fellowship-desktop, which keeps this checkout at `external/fellowship-libs`,
+that's `cargo build --config 'patch."https://github.com/slackerchris/fellowship-libs".<crate>.path="external/fellowship-libs/crates/<crate>"'`
+(its `docs/testing.md`). In Westlight, an untracked `.cargo/config.toml`:
 
 ```toml
 [patch."https://github.com/slackerchris/fellowship-libs"]
-natural-order = { path = "../fellowship-libs/crates/natural-order" }  # relative to the app's checkout
+natural-order = { path = "../fellowship-libs/crates/natural-order" }
 ```
 
-Remove it before committing the app's `Cargo.lock`.
+Never commit an app's `Cargo.lock` made with the override. Tag a release
+here, then move the app's pin.
 
 Bring new features and policy changes to Chris before starting them.
