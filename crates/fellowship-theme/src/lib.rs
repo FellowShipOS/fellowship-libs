@@ -246,8 +246,9 @@ fn err(msg: impl Into<String>) -> Error {
     Error(msg.into())
 }
 
-/// A copy of themes/fellowship.toml, for `Theme::builtin`.
-const BUILTIN_FELLOWSHIP: &str = include_str!("../../../assets/themes/fellowship.toml");
+/// A copy of fellowship-desktop's themes/fellowship.toml, for
+/// `Theme::builtin`. The desktop's tests check that the two still match.
+pub const BUILTIN_FELLOWSHIP: &str = include_str!("../data/fellowship.toml");
 
 fn is_dark_only(name: &str) -> bool {
     name.starts_with("bar") || name.starts_with("tile")
@@ -421,8 +422,9 @@ impl Theme {
 }
 
 /// Where the theme files are: `FELLOWSHIP_THEMES_DIR`, the installed
-/// `/usr/share/fellowship/themes`, or, for a development build, this
-/// repository's `themes/`.
+/// `/usr/share/fellowship/themes`, or, for a development build, the folder
+/// `FELLOWSHIP_DEV_THEMES_DIR` named when this was compiled
+/// (fellowship-desktop's `.cargo/config.toml` names its `themes/`).
 pub fn themes_dir() -> PathBuf {
     if let Some(dir) = std::env::var_os("FELLOWSHIP_THEMES_DIR") {
         return PathBuf::from(dir);
@@ -431,7 +433,7 @@ pub fn themes_dir() -> PathBuf {
     if installed.is_dir() {
         return installed;
     }
-    PathBuf::from(concat!(env!("CARGO_MANIFEST_DIR"), "/../../themes"))
+    option_env!("FELLOWSHIP_DEV_THEMES_DIR").map_or(installed, PathBuf::from)
 }
 
 /// Every theme in a folder, Fellowship first, then by `order` and name.
@@ -570,7 +572,9 @@ pub fn config_home() -> Option<PathBuf> {
 }
 
 /// The FellowshipOS tree, used on the panel's Apps button. It belongs to the
-/// desktop, not a theme, so it lives in this repository's assets.
+/// desktop, not a theme, so it lives in fellowship-desktop's assets: installed,
+/// from `FELLOWSHIP_DATA_DIR`, or for a development build from the folder
+/// `FELLOWSHIP_DEV_DATA_DIR` named when this was compiled.
 pub fn logo() -> PathBuf {
     let installed = PathBuf::from("/usr/share/fellowship/icons/fellowship-tree.png");
     if let Some(dir) = std::env::var_os("FELLOWSHIP_DATA_DIR") {
@@ -579,77 +583,17 @@ pub fn logo() -> PathBuf {
     if installed.exists() {
         return installed;
     }
-    PathBuf::from(concat!(env!("CARGO_MANIFEST_DIR"), "/../../assets/icons/fellowship-tree.png"))
+    option_env!("FELLOWSHIP_DEV_DATA_DIR").map_or(installed, |dir| PathBuf::from(dir).join("icons/fellowship-tree.png"))
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
 
-    /// The theme files, from this repository's `themes/` or from
-    /// `/usr/share/fellowship/themes`. The tests that read them step aside
-    /// when neither is there.
-    fn dev_themes() -> Option<Vec<Theme>> {
-        let dir = themes_dir();
-        if !dir.is_dir() {
-            eprintln!("no theme files at {}, skipping", dir.display());
-            return None;
-        }
-        Some(all(&dir).expect("the theme files in this repository"))
-    }
-
     #[test]
-    fn every_theme_reads_and_is_readable() {
-        let Some(themes) = dev_themes() else { return };
-        assert_eq!(themes[0].id, "fellowship", "Fellowship comes first");
-        assert!(themes.len() >= 4);
-        for theme in &themes {
-            assert!(theme.problems().is_empty(), "{:?}", theme.problems());
-            for mode in [Mode::Dark, Mode::Light] {
-                assert!(theme.wallpaper(mode).exists(), "{} {mode} wallpaper missing", theme.id);
-            }
-        }
-    }
-
-    #[test]
-    fn fellowship_keeps_chris_colours() {
-        let Some(themes) = dev_themes() else { return };
-        let f = themes.into_iter().find(|t| t.id == "fellowship").unwrap();
-        let d = f.colours(Mode::Dark);
-        assert_eq!(d.bg, Rgb(0x10, 0x1A, 0x17)); // midnight forest
-        assert_eq!(d.surface, Rgb(0x1B, 0x29, 0x23)); // dark pine
-        assert_eq!(d.raised, Rgb(0x29, 0x39, 0x2F)); // moss charcoal
-        assert_eq!(d.border, Rgb(0x40, 0x52, 0x47)); // weathered green
-        assert_eq!(d.text, Rgb(0xEF, 0xE7, 0xD5)); // pale parchment
-        assert_eq!(d.muted, Rgb(0xB7, 0xB2, 0x9E)); // muted linen
-        assert_eq!(d.accent, Rgb(0xC5, 0xA4, 0x65)); // aged gold
-    }
-
-    #[test]
-    fn mixing_matches_the_nas_build() {
-        // Worked out by the NAS's themes.mjs for Silverwater dark.
-        let Some(themes) = dev_themes() else { return };
-        let s = themes.into_iter().find(|t| t.id == "silverwater").unwrap();
-        let d = s.colours(Mode::Dark);
-        assert_eq!(d.raised.hex(), Rgb(0x24, 0x3c, 0x50).mix(Rgb(0xe9, 0xf3, 0xfa), 0.09).hex());
-        // Status follows the theme, as themes.mjs works it out (2026-11-17).
-        assert_eq!((d.good.hex(), d.warning.hex(), d.bad.hex()), ("#8ebeaf".into(), "#cbaf7f".into(), "#d09794".into()));
-    }
-
-    #[test]
-    fn the_built_in_fellowship_reads_and_matches_the_shared_file() {
+    fn the_built_in_fellowship_reads() {
         let builtin = Theme::builtin();
         assert_eq!(builtin.id, "fellowship");
-        let shared = themes_dir().join("fellowship.toml");
-        let Ok(text) = std::fs::read_to_string(&shared) else {
-            eprintln!("no theme files at {}, skipping the comparison", shared.display());
-            return;
-        };
-        assert_eq!(
-            text, BUILTIN_FELLOWSHIP,
-            "assets/themes/fellowship.toml has drifted from {}; copy it over",
-            shared.display()
-        );
     }
 
     #[test]

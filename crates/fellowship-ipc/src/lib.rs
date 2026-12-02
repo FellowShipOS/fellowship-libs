@@ -15,7 +15,6 @@ use serde::{Deserialize, Serialize};
 pub mod idle;
 pub mod notifications;
 pub mod pointer;
-pub mod release;
 pub mod update_schedule;
 pub mod screenshots;
 pub mod shortcuts;

@@ -1,6 +1,6 @@
 [package]
 name = "fellowship-ipc"
-description = "Messages between the FellowshipOS compositor and its tools, plus the fellowship-msg command"
+description = "Messages between the FellowshipOS compositor and its tools and apps"
 version.workspace = true
 edition.workspace = true
 
@@ -9,7 +9,3 @@ anyhow.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 libc = "0.2"
-
-[[bin]]
-name = "fellowship-msg"
-path = "src/bin/fellowship-msg.rs"

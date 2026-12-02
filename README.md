@@ -11,8 +11,10 @@ and [Westlight](https://github.com/slackerchris/westlight), the image viewer.
 | `freedesktop-thumbnails` | The freedesktop.org thumbnail cache |
 | `open-with` | The apps that open a file type, through GIO |
 | `strider-view` | The note Strider leaves when it opens a file, so Westlight goes through the pictures in Strider's order |
+| `fellowship-ipc` | The messages between the FellowshipOS compositor and its tools and apps (the `fellowship-msg` command stays in fellowship-desktop) |
+| `fellowship-theme` | FellowshipOS themes: reading the theme files, the built-in Fellowship theme, fonts, icons and wallpapers. The theme files themselves are fellowship-desktop's `themes/` |
 
-None of them depends on the Fellowship desktop, and each can be used alone.
+None of them needs the Fellowship desktop to build, and each can be used alone.
 
 ## Using them
 
@@ -20,7 +22,7 @@ Take a crate from a release tag, never a branch:
 
 ```toml
 [dependencies]
-natural-order = { git = "https://github.com/slackerchris/fellowship-libs", tag = "v0.1.0" }
+natural-order = { git = "https://github.com/slackerchris/fellowship-libs", tag = "v0.2.0" }
 ```
 
 and commit your `Cargo.lock`, which records the tag's commit.

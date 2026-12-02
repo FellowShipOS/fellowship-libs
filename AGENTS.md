@@ -7,14 +7,24 @@ app uses (see README.md). They moved here from fellowship-desktop on
 
 - This repository builds and tests on its own. Never make a build, test or
   CI step here depend on fellowship-desktop, Westlight or any other checkout.
-- A crate belongs here only when two or more apps use it and it depends on no
-  Fellowship crate. The desktop's own contracts (`fellowship-ipc`,
-  `fellowship-theme`, `fellowship-apps`) stay in fellowship-desktop.
+- A crate belongs here when an app outside fellowship-desktop needs it.
+  `fellowship-ipc` and `fellowship-theme` came here on 2026-12-02 because
+  public Westlight needs them and fellowship-desktop is private.
+  `fellowship-apps` stays in fellowship-desktop.
+- `fellowship-ipc` is the compositor's protocol. A change to it is made here,
+  tagged, and then the desktop's pin moves; the compositor and its tools
+  change in the same fellowship-desktop commit as that pin. Requests and
+  replies are JSON, so add variants rather than changing existing ones, and
+  keep old ones until no released app sends them.
+- `fellowship-theme` reads theme files but holds none, except the built-in
+  copy of fellowship-desktop's `themes/fellowship.toml` in
+  `crates/fellowship-theme/data/`. Change both together; the desktop's tests
+  fail when they differ.
 - `strider-view` is a file format between two apps that release apart. A change
   to the note bumps its `VERSION`, and readers keep reading the previous
   version for at least one release of each app.
 - `main` is the one long-lived branch. One commit, one area, with the crate as
-  the subject's prefix (`natural-order:`, `docs:`).
+  the subject's prefix (`ipc:`, `theme:`, `natural-order:`, `docs:`).
 
 ## Releases
 

@@ -1,5 +1,5 @@
 //! Print every colour of every theme, one per line, to compare with the NAS
-//! build: `cargo run -p fellowship-theme --example theme-colours`.
+//! build: `FELLOWSHIP_THEMES_DIR=…/themes cargo run -p fellowship-theme --example theme-colours`.
 use fellowship_theme::{Mode, all, themes_dir};
 
 fn main() {
