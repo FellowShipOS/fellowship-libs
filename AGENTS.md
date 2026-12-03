@@ -10,7 +10,11 @@ app uses (see README.md). They moved here from fellowship-desktop on
 - A crate belongs here when an app outside fellowship-desktop needs it.
   `fellowship-ipc` and `fellowship-theme` came here on 2026-12-02 because
   public Westlight needs them and fellowship-desktop is private.
-  `fellowship-apps` stays in fellowship-desktop.
+  `fellowship-apps` stays in fellowship-desktop, but its generic helpers came
+  here on the same day as libraries: the icon file lookup
+  (`fellowship-theme::icons::files`) and `fellowship-util`. Libraries, not a
+  service: helpers every app calls often belong in-process, as GTK's icon
+  theme or KDE's KIconThemes do.
 - `fellowship-ipc` is the compositor's protocol. A change to it is made here,
   tagged, and then the desktop's pin moves; the compositor and its tools
   change in the same fellowship-desktop commit as that pin. Requests and

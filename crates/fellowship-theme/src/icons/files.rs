@@ -3,7 +3,8 @@
 //! Scans the themes once at start-up and keeps the best file per name: the
 //! icon set chosen in Settings → Icons and what it inherits, then Breeze Dark
 //! (the panel is dark), Breeze and hicolor, then /usr/share/pixmaps
-//! (`fellowship_theme::icons::chain`). Scalable SVGs win; otherwise the size
+//! ([`super::chain`]); moved here from fellowship-desktop's `fellowship-apps`
+//! (2026-12-02) so Strider and Westlight can use it outside the desktop. Scalable SVGs win; otherwise the size
 //! nearest 48 px. Load again after a theme reload to follow a new choice.
 //!
 //! Each file keeps its context, from the folder it is in (`apps`,
@@ -83,7 +84,7 @@ pub struct IconFiles {
 impl IconFiles {
     /// The session's icons: the chosen set's chain (Settings → Icons).
     pub fn load() -> Self {
-        Self::load_from(&fellowship_theme::icons::chain())
+        Self::load_from(&super::chain())
     }
 
     /// Icons from the given theme folders, first found wins: Settings uses

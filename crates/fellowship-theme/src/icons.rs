@@ -14,6 +14,9 @@
 //! the desktop falls back to what it used before: Breeze Dark, Breeze and
 //! hicolor, with GTK and Qt left alone.
 
+/// Finding an icon's file in the chosen icon set, by name and context.
+pub mod files;
+
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::RwLock;

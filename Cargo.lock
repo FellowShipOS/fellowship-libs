@@ -140,7 +140,7 @@ dependencies = [
 
 [[package]]
 name = "fellowship-ipc"
-version = "0.3.0"
+version = "0.4.0"
 dependencies = [
  "anyhow",
  "libc",
@@ -150,11 +150,19 @@ dependencies = [
 
 [[package]]
 name = "fellowship-theme"
-version = "0.3.0"
+version = "0.4.0"
 dependencies = [
  "chrono",
  "serde",
  "toml 1.2.1+spec-1.1.0",
+ "tracing",
+]
+
+[[package]]
+name = "fellowship-util"
+version = "0.4.0"
+dependencies = [
+ "libc",
 ]
 
 [[package]]
@@ -176,7 +184,7 @@ dependencies = [
 
 [[package]]
 name = "freedesktop-thumbnails"
-version = "0.3.0"
+version = "0.4.0"
 dependencies = [
  "futures-channel",
  "image",
@@ -186,7 +194,7 @@ dependencies = [
 
 [[package]]
 name = "freedesktop-trash"
-version = "0.3.0"
+version = "0.4.0"
 dependencies = [
  "chrono",
  "libc",
@@ -513,7 +521,7 @@ dependencies = [
 
 [[package]]
 name = "natural-order"
-version = "0.3.0"
+version = "0.4.0"
 
 [[package]]
 name = "num-traits"
@@ -532,7 +540,7 @@ checksum = "9f7c3e4beb33f85d45ae3e3a1792185706c8e16d043238c593331cc7cd313b50"
 
 [[package]]
 name = "open-with"
-version = "0.3.0"
+version = "0.4.0"
 dependencies = [
  "gio",
 ]
@@ -718,7 +726,7 @@ checksum = "149309498a5f7334b12ddae0cad8aba81ce785fe91755068867e017cf98fee46"
 
 [[package]]
 name = "strider-view"
-version = "0.3.0"
+version = "0.4.0"
 dependencies = [
  "serde_json",
 ]

@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.4.0 (2026-12-02)
+
+- `fellowship-theme::icons::files`: finding an icon's file in the chosen icon
+  set, by name and context (`IconFiles`, `Context`, `is_vector`). It moved
+  here from fellowship-desktop's `fellowship-apps` with its history.
+- `fellowship-util`, a new crate: `atomic_write` and `OwnSession`, also from
+  `fellowship-apps`, with their tests.
+- Both so Strider can leave fellowship-desktop (its split plan, phase 4): the
+  generic helpers are libraries here, as GNOME and KDE do it; the desktop's
+  app list, favorites and pinned apps stay in `fellowship-apps` there.
+
 ## 0.3.0 (2026-12-02)
 
 - `fellowship-theme` (Theme Studio Phase 1):

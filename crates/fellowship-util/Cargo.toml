@@ -1,0 +1,8 @@
+[package]
+name = "fellowship-util"
+description = "Small process and file helpers shared by the FellowshipOS desktop and its apps: writing a file all or nothing, starting a program in its own session"
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
+libc = "0.2"
