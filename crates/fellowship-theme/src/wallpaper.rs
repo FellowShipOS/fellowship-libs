@@ -104,11 +104,7 @@ pub fn saved() -> Choice {
 
 /// Where pictures of a person's own are kept: `~/.local/share/fellowship/wallpapers`.
 pub fn own_dir() -> Option<PathBuf> {
-    std::env::var_os("XDG_DATA_HOME")
-        .map(PathBuf::from)
-        .filter(|d| !d.as_os_str().is_empty())
-        .or_else(|| std::env::var_os("HOME").map(|h| PathBuf::from(h).join(".local/share")))
-        .map(|d| d.join("fellowship/wallpapers"))
+    crate::data_home().map(|d| d.join("fellowship/wallpapers"))
 }
 
 /// The pictures already copied in, by name.

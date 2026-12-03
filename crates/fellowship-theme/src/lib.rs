@@ -1,12 +1,12 @@
 //! FellowshipOS themes, read from the shared theme files.
 //!
-//! The files live in this repository under `themes/` and are installed to
-//! `/usr/share/fellowship/themes`. The installer page reads the same files
-//! with the same rules (`image/installer/web/themes.mjs`); `themes/README.md`
-//! is the rulebook both follow. FellowshipOS and FellowshipNAS keep their own
-//! copies. Each theme gives four colours per mode
-//! plus a wallpaper, everything else is worked out from those, and a theme
-//! can pin any worked-out colour to an exact value.
+//! Shipped files live in `/usr/share/fellowship/themes` (or
+//! `FELLOWSHIP_THEMES_DIR`, or `FELLOWSHIP_DEV_THEMES_DIR` for development
+//! builds). User-owned themes live in `$XDG_DATA_HOME/fellowship/themes` (or
+//! `FELLOWSHIP_USER_THEMES_DIR`). Each theme gives four base colours per mode
+//! plus an optional wallpaper (omitted for palette-only solid desktop
+//! themes); everything else is derived from those, and any derived colour can
+//! be pinned to an exact value.
 
 use std::collections::BTreeMap;
 use std::fmt;
@@ -16,10 +16,31 @@ use std::sync::RwLock;
 use serde::Deserialize;
 
 pub mod fonts;
-pub mod icons;
 pub mod greeter;
+pub mod icons;
 pub mod mode;
+pub mod storage;
 pub mod wallpaper;
+
+pub use storage::{
+    Collection, DeleteOutcome, FileStamp, ThemeProblem, applied_revision, apply_choice,
+    bump_revision, copy_wallpaper_asset, delete_user, delete_user_theme_in, discover,
+    discover_default, duplicate, duplicate_theme, file_stamp, find_by_id, prune_unused_wallpapers,
+    rename_user, rename_user_theme, reserved_shipped_ids, revision_file, save_user,
+    save_user_theme, slugify_id, unique_user_id, user_themes_dir, validate_id,
+};
+
+/// Current theme file format version. Files without `format_version` are
+/// treated as version 1.
+pub const FORMAT_VERSION: u32 = 1;
+
+/// Where a theme came from. Shipped themes are read-only and their IDs are
+/// reserved; user themes can be edited, renamed, duplicated, and deleted.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ThemeOrigin {
+    Shipped,
+    User,
+}
 
 /// A colour as 8-bit sRGB.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -36,7 +57,8 @@ impl Rgb {
         format!("#{:02x}{:02x}{:02x}", self.0, self.1, self.2)
     }
 
-    fn parse(s: &str) -> Option<Rgb> {
+    /// Parse `#RRGGBB` (case-insensitive hex).
+    pub fn parse(s: &str) -> Option<Rgb> {
         let s = s.strip_prefix('#')?;
         if s.len() != 6 || !s.chars().all(|c| c.is_ascii_hexdigit()) {
             return None;
@@ -97,6 +119,29 @@ impl fmt::Display for Mode {
     }
 }
 
+/// Validated base colours, optional wallpaper filename, and pin overrides for
+/// one mode (`[dark]` or `[light]`).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ModePalette {
+    pub window: Rgb,
+    pub panel: Rgb,
+    pub text: Rgb,
+    pub accent: Rgb,
+    /// Relative filename inside `<theme_dir>/wallpapers/`, or `None` for a
+    /// palette-only solid desktop colour.
+    pub wallpaper: Option<String>,
+    /// Optional exact overrides for derived slots (`[dark.pinned]` / `[light.pinned]`).
+    pub pinned: BTreeMap<String, Rgb>,
+}
+
+/// Header probe read before strict v1 deserialization so future
+/// `format_version` files report a clear version mismatch rather than an
+/// unknown-field error.
+#[derive(Debug, Deserialize)]
+struct FormatHeader {
+    format_version: Option<u32>,
+}
+
 /// One mode of a theme file, as written.
 #[derive(Debug, Clone, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -105,7 +150,8 @@ struct ModeFile {
     panel: String,
     text: String,
     accent: String,
-    wallpaper: String,
+    #[serde(default)]
+    wallpaper: Option<String>,
     #[serde(default)]
     pinned: BTreeMap<String, String>,
 }
@@ -113,22 +159,29 @@ struct ModeFile {
 #[derive(Debug, Clone, Deserialize)]
 #[serde(deny_unknown_fields)]
 struct ThemeFile {
+    format_version: Option<u32>,
+    id: Option<String>,
     name: Option<String>,
+    author: Option<String>,
     order: Option<i64>,
     dark: ModeFile,
     light: ModeFile,
 }
 
-/// A theme read from its file.
-#[derive(Debug, Clone)]
+/// A validated FellowshipOS theme, loaded from disk or constructed in memory.
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Theme {
-    /// The file name without `.toml`, e.g. `silverwater`.
+    /// Stable identifier, e.g. `silverwater` or `ocean-breeze`.
     pub id: String,
     pub name: String,
+    pub author: Option<String>,
+    pub format_version: u32,
     pub order: i64,
-    dark: ModeFile,
-    light: ModeFile,
+    pub origin: ThemeOrigin,
+    dark: ModePalette,
+    light: ModePalette,
     dir: PathBuf,
+    source_path: Option<PathBuf>,
 }
 
 /// Every colour of one mode of a theme, pins applied. Names match the theme
@@ -166,6 +219,45 @@ pub struct Colours {
 }
 
 impl Colours {
+    /// All valid `[*.pinned]` slot names.
+    pub const PIN_NAMES: [&'static str; 24] = [
+        "desktop",
+        "bg",
+        "surface",
+        "surface-sunk",
+        "raised",
+        "border",
+        "text",
+        "muted",
+        "accent",
+        "accent-text",
+        "gold",
+        "icon-label",
+        "bar",
+        "bar-text",
+        "bar-muted",
+        "bar-border",
+        "bar-hover",
+        "bar-pressed",
+        "bar-accent",
+        "tile-top",
+        "tile-bottom",
+        "good",
+        "warning",
+        "bad",
+    ];
+
+    /// Whether a pin slot belongs only in `[dark.pinned]` (bars and tiles are
+    /// dark in either mode).
+    pub fn is_dark_only(name: &str) -> bool {
+        name.starts_with("bar") || name.starts_with("tile")
+    }
+
+    /// Whether `name` is a recognized pin slot name.
+    pub fn is_valid_pin(name: &str) -> bool {
+        Self::PIN_NAMES.contains(&name)
+    }
+
     fn slot(&mut self, name: &str) -> Option<&mut Rgb> {
         Some(match name {
             "desktop" => &mut self.desktop,
@@ -199,14 +291,10 @@ impl Colours {
     /// Every colour by its theme-file name, for comparing with the NAS build.
     pub fn named(&self) -> Vec<(&'static str, Rgb)> {
         let mut copy = *self;
-        [
-            "desktop", "bg", "surface", "surface-sunk", "raised", "border", "text", "muted", "accent",
-            "accent-text", "gold", "icon-label", "bar", "bar-text", "bar-muted", "bar-border", "bar-hover",
-            "bar-pressed", "bar-accent", "tile-top", "tile-bottom", "good", "warning", "bad",
-        ]
-        .into_iter()
-        .map(|n| (n, *copy.slot(n).unwrap()))
-        .collect()
+        Self::PIN_NAMES
+            .into_iter()
+            .map(|n| (n, *copy.slot(n).unwrap()))
+            .collect()
     }
 }
 
@@ -231,7 +319,7 @@ pub const STATUS_LIGHT: Status = Status {
     bad: Rgb(0xA8, 0x46, 0x3A),
 };
 
-#[derive(Debug)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Error(pub String);
 
 impl fmt::Display for Error {
@@ -250,65 +338,278 @@ fn err(msg: impl Into<String>) -> Error {
 /// `Theme::builtin`. The desktop's tests check that the two still match.
 pub const BUILTIN_FELLOWSHIP: &str = include_str!("../data/fellowship.toml");
 
-fn is_dark_only(name: &str) -> bool {
-    name.starts_with("bar") || name.starts_with("tile")
+fn parse_mode_file(id: &str, mode: Mode, file: ModeFile) -> Result<ModePalette, Error> {
+    let colour = |key: &str, v: &str| {
+        Rgb::parse(v).ok_or_else(|| err(format!("{id}: [{mode}] {key} = \"{v}\" isn't a #RRGGBB colour")))
+    };
+    let window = colour("window", &file.window)?;
+    let panel = colour("panel", &file.panel)?;
+    let text = colour("text", &file.text)?;
+    let accent = colour("accent", &file.accent)?;
+
+    let wallpaper = file
+        .wallpaper
+        .map(|s| s.trim().to_string())
+        .filter(|s| !s.is_empty());
+    if let Some(ref w) = wallpaper {
+        storage::validate_wallpaper_name(w).map_err(|e| err(format!("{id}: [{mode}] {e}")))?;
+    }
+
+    let mut pinned = BTreeMap::new();
+    for (name, value) in file.pinned {
+        if !Colours::is_valid_pin(&name) {
+            return Err(err(format!("{id}: [{mode}.pinned] {name} isn't a theme colour")));
+        }
+        if mode == Mode::Light && Colours::is_dark_only(&name) {
+            return Err(err(format!("{id}: [light.pinned] {name} belongs in [dark.pinned]")));
+        }
+        let rgb = Rgb::parse(&value).ok_or_else(|| {
+            err(format!("{id}: [{mode}.pinned] {name} = \"{value}\" isn't a #RRGGBB colour"))
+        })?;
+        pinned.insert(name, rgb);
+    }
+
+    Ok(ModePalette { window, panel, text, accent, wallpaper, pinned })
+}
+
+fn default_id_from_path(path: &Path) -> Result<String, Error> {
+    if path.file_name().and_then(|n| n.to_str()) == Some("theme.toml") {
+        path.parent()
+            .and_then(|p| p.file_name())
+            .and_then(|s| s.to_str())
+            .map(str::to_string)
+            .ok_or_else(|| err(format!("{}: cannot determine theme id from folder", path.display())))
+    } else {
+        path.file_stem()
+            .and_then(|s| s.to_str())
+            .map(str::to_string)
+            .ok_or_else(|| err(format!("{}: not a theme file name", path.display())))
+    }
 }
 
 impl Theme {
+    /// Construct a validated in-memory theme (e.g. inside Theme Studio before saving).
+    pub fn new(
+        id: String,
+        name: String,
+        author: Option<String>,
+        dark: ModePalette,
+        light: ModePalette,
+        dir: PathBuf,
+        origin: ThemeOrigin,
+    ) -> Result<Theme, Error> {
+        let theme = Theme {
+            id,
+            name,
+            author,
+            format_version: FORMAT_VERSION,
+            order: 99,
+            origin,
+            dark,
+            light,
+            dir,
+            source_path: None,
+        };
+        theme.validate()?;
+        Ok(theme)
+    }
+
+    /// Load a theme file, defaulting its origin to [`ThemeOrigin::Shipped`].
     pub fn load(path: &Path) -> Result<Theme, Error> {
-        let id = path
-            .file_stem()
-            .and_then(|s| s.to_str())
-            .ok_or_else(|| err(format!("{}: not a theme file name", path.display())))?
-            .to_string();
-        let text = std::fs::read_to_string(path).map_err(|e| err(format!("{}: {e}", path.display())))?;
+        Self::load_with_origin(path, ThemeOrigin::Shipped)
+    }
+
+    /// Load a theme file with an explicit [`ThemeOrigin`].
+    pub fn load_with_origin(path: &Path, origin: ThemeOrigin) -> Result<Theme, Error> {
+        let default_id = default_id_from_path(path)?;
+        let text =
+            std::fs::read_to_string(path).map_err(|e| err(format!("{}: {e}", path.display())))?;
         let dir = path.parent().map(Path::to_path_buf).unwrap_or_default();
-        Self::parse(&text, id, dir).map_err(|e| err(format!("{}: {e}", path.display())))
+        let mut theme = Self::parse_str(&text, default_id, dir, origin)
+            .map_err(|e| err(format!("{}: {e}", path.display())))?;
+        theme.source_path = Some(path.to_path_buf());
+        Ok(theme)
+    }
+
+    /// Parse a theme definition from TOML text. Unversioned files are treated
+    /// as `format_version = 1`.
+    pub fn parse_str(
+        text: &str,
+        default_id: String,
+        dir: PathBuf,
+        origin: ThemeOrigin,
+    ) -> Result<Theme, Error> {
+        let header: FormatHeader = toml::from_str(text).map_err(|e| err(e.to_string()))?;
+        if let Some(v) = header.format_version
+            && (v == 0 || v > FORMAT_VERSION)
+        {
+            return Err(err(format!(
+                "unsupported format_version {v} (supported: 1..={FORMAT_VERSION})"
+            )));
+        }
+
+        let file: ThemeFile = toml::from_str(text).map_err(|e| err(e.to_string()))?;
+        let format_version = file.format_version.unwrap_or(1);
+        let id = file
+            .id
+            .as_deref()
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .map(str::to_string)
+            .unwrap_or(default_id);
+        validate_id(&id)?;
+
+        let name = file
+            .name
+            .as_deref()
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .map(str::to_string)
+            .unwrap_or_else(|| id.clone());
+        let author = file
+            .author
+            .as_deref()
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .map(str::to_string);
+
+        let dark = parse_mode_file(&id, Mode::Dark, file.dark)?;
+        let light = parse_mode_file(&id, Mode::Light, file.light)?;
+
+        let theme = Theme {
+            id,
+            name,
+            author,
+            format_version,
+            order: file.order.unwrap_or(99),
+            origin,
+            dark,
+            light,
+            dir,
+            source_path: None,
+        };
+        theme.validate()?;
+        Ok(theme)
     }
 
     /// Fellowship as built into the program: what is drawn when no theme file
     /// can be read at all, so a missing or broken theme folder costs the
     /// wallpaper, not the session. A test keeps it the same as the shared file.
     pub fn builtin() -> Theme {
-        Self::parse(BUILTIN_FELLOWSHIP, "fellowship".into(), themes_dir())
+        Self::parse_str(BUILTIN_FELLOWSHIP, "fellowship".into(), themes_dir(), ThemeOrigin::Shipped)
             .expect("the built-in Fellowship theme is checked by the tests")
     }
 
-    fn parse(text: &str, id: String, dir: PathBuf) -> Result<Theme, Error> {
-        let file: ThemeFile = toml::from_str(text).map_err(|e| err(e.to_string()))?;
-        let theme = Theme {
-            name: file.name.clone().unwrap_or_else(|| id.clone()),
-            order: file.order.unwrap_or(99),
-            id,
-            dark: file.dark,
-            light: file.light,
-            dir,
-        };
-        // Check everything once, so a broken file fails here, not mid-draw.
-        theme.try_colours(Mode::Dark)?;
-        theme.try_colours(Mode::Light)?;
-        Ok(theme)
+    /// Whether this theme comes from the read-only shipped directory.
+    pub fn is_shipped(&self) -> bool {
+        self.origin == ThemeOrigin::Shipped
     }
 
-    fn mode(&self, mode: Mode) -> &ModeFile {
+    /// Whether this theme belongs to the user's editable collection.
+    pub fn is_user(&self) -> bool {
+        self.origin == ThemeOrigin::User
+    }
+
+    pub fn dark(&self) -> &ModePalette {
+        &self.dark
+    }
+
+    pub fn light(&self) -> &ModePalette {
+        &self.light
+    }
+
+    pub fn dark_mut(&mut self) -> &mut ModePalette {
+        &mut self.dark
+    }
+
+    pub fn light_mut(&mut self) -> &mut ModePalette {
+        &mut self.light
+    }
+
+    pub fn mode_palette(&self, mode: Mode) -> &ModePalette {
         match mode {
             Mode::Dark => &self.dark,
             Mode::Light => &self.light,
         }
     }
 
-    fn four(&self, mode: Mode) -> Result<[Rgb; 4], Error> {
-        let m = self.mode(mode);
-        let p = |key: &str, v: &str| {
-            Rgb::parse(v).ok_or_else(|| err(format!("{}: [{mode}] {key} = \"{v}\" isn't a #RRGGBB colour", self.id)))
-        };
-        Ok([p("window", &m.window)?, p("panel", &m.panel)?, p("text", &m.text)?, p("accent", &m.accent)?])
+    pub fn mode_palette_mut(&mut self, mode: Mode) -> &mut ModePalette {
+        match mode {
+            Mode::Dark => &mut self.dark,
+            Mode::Light => &mut self.light,
+        }
     }
 
-    fn try_colours(&self, mode: Mode) -> Result<Colours, Error> {
-        let [window, panel, text, accent] = self.four(mode)?;
-        let [dwindow, dpanel, dtext, daccent] = self.four(Mode::Dark)?;
+    /// Set or clear a mode's wallpaper filename (validating filename safety).
+    pub fn set_mode_wallpaper(&mut self, mode: Mode, filename: Option<String>) -> Result<(), Error> {
+        let cleaned = filename.map(|s| s.trim().to_string()).filter(|s| !s.is_empty());
+        if let Some(ref name) = cleaned {
+            storage::validate_wallpaper_name(name)?;
+        }
+        self.mode_palette_mut(mode).wallpaper = cleaned;
+        Ok(())
+    }
+
+    /// Base directory containing this theme's `wallpapers/` folder.
+    pub fn dir(&self) -> &Path {
+        &self.dir
+    }
+
+    /// Path to the `.toml` file this theme was loaded from, if loaded from disk.
+    pub fn source_path(&self) -> Option<&Path> {
+        self.source_path.as_deref()
+    }
+
+    /// Validate metadata, pin slot names, dark-only pin placement, and
+    /// wallpaper filenames. Does not enforce WCAG readability (see [`problems`]).
+    pub fn validate(&self) -> Result<(), Error> {
+        validate_id(&self.id)?;
+        if self.name.trim().is_empty() {
+            return Err(err(format!("{}: theme name cannot be empty", self.id)));
+        }
+        if self.format_version == 0 || self.format_version > FORMAT_VERSION {
+            return Err(err(format!(
+                "{}: unsupported format_version {} (supported: 1..={FORMAT_VERSION})",
+                self.id, self.format_version
+            )));
+        }
+        for (mode, palette) in [(Mode::Dark, &self.dark), (Mode::Light, &self.light)] {
+            if let Some(ref w) = palette.wallpaper {
+                storage::validate_wallpaper_name(w)
+                    .map_err(|e| err(format!("{}: [{mode}] {e}", self.id)))?;
+            }
+            for name in palette.pinned.keys() {
+                if !Colours::is_valid_pin(name) {
+                    return Err(err(format!(
+                        "{}: [{mode}.pinned] {name} isn't a theme colour",
+                        self.id
+                    )));
+                }
+                if mode == Mode::Light && Colours::is_dark_only(name) {
+                    return Err(err(format!(
+                        "{}: [light.pinned] {name} belongs in [dark.pinned]",
+                        self.id
+                    )));
+                }
+            }
+        }
+        Ok(())
+    }
+
+    /// Serialize this theme to canonical v1 TOML text.
+    pub fn to_toml(&self) -> Result<String, Error> {
+        self.validate()?;
+        storage::format_theme_toml(self)
+    }
+
+    /// Every colour for one mode, with derived slots and pins applied.
+    pub fn colours(&self, mode: Mode) -> Colours {
+        let m = self.mode_palette(mode);
+        let d = &self.dark;
+        let (window, panel, text, accent) = (m.window, m.panel, m.text, m.accent);
+        let (dwindow, dpanel, dtext, daccent) = (d.window, d.panel, d.text, d.accent);
         let light = mode == Mode::Light;
+
         let mut c = Colours {
             desktop: window,
             bg: window,
@@ -335,12 +636,13 @@ impl Theme {
             warning: Rgb(0, 0, 0),
             bad: Rgb(0, 0, 0),
         };
+
         // Status follows the theme (Chris, 2026-11-17): the anchors pulled
         // toward the accent, good most and bad least, then made readable.
         let (good, warning, bad) = if light {
-            (Rgb(0x3f, 0x7a, 0x46), Rgb(0x9a, 0x63, 0x16), Rgb(0xa8, 0x46, 0x3a))
+            (STATUS_LIGHT.good, STATUS_LIGHT.warning, STATUS_LIGHT.bad)
         } else {
-            (Rgb(0x86, 0xb8, 0x8a), Rgb(0xe0, 0xa4, 0x52), Rgb(0xd8, 0x76, 0x67))
+            (STATUS_DARK.good, STATUS_DARK.warning, STATUS_DARK.bad)
         };
         let readable = |colour: Rgb| {
             let mut out = colour;
@@ -356,42 +658,34 @@ impl Theme {
         c.warning = readable(warning.mix(accent, 0.3));
         c.bad = readable(bad.mix(accent, 0.2));
 
-        let mut pin = |table: Mode, name: &str, value: &str| -> Result<(), Error> {
-            let rgb = Rgb::parse(value)
-                .ok_or_else(|| err(format!("{}: [{table}.pinned] {name} = \"{value}\" isn't a #RRGGBB colour", self.id)))?;
-            let slot = c
-                .slot(name)
-                .ok_or_else(|| err(format!("{}: [{table}.pinned] {name} isn't a theme colour", self.id)))?;
-            *slot = rgb;
-            Ok(())
-        };
         // The taskbar and tiles are dark in either mode, so their pins come
         // from [dark.pinned].
-        for (name, value) in &self.dark.pinned {
-            if is_dark_only(name) || mode == Mode::Dark {
-                pin(Mode::Dark, name, value)?;
+        for (name, rgb) in &self.dark.pinned {
+            if (Colours::is_dark_only(name) || mode == Mode::Dark)
+                && let Some(slot) = c.slot(name)
+            {
+                *slot = *rgb;
             }
         }
         if light {
-            for (name, value) in &self.light.pinned {
-                if is_dark_only(name) {
-                    return Err(err(format!("{}: [light.pinned] {name} belongs in [dark.pinned]", self.id)));
+            for (name, rgb) in &self.light.pinned {
+                if !Colours::is_dark_only(name)
+                    && let Some(slot) = c.slot(name)
+                {
+                    *slot = *rgb;
                 }
-                pin(Mode::Light, name, value)?;
             }
         }
-        Ok(c)
+        c
     }
 
-    /// Every colour for one mode.
-    pub fn colours(&self, mode: Mode) -> Colours {
-        // Checked when the theme was loaded.
-        self.try_colours(mode).expect("theme checked at load")
-    }
-
-    /// The wallpaper for one mode.
-    pub fn wallpaper(&self, mode: Mode) -> PathBuf {
-        self.dir.join("wallpapers").join(&self.mode(mode).wallpaper)
+    /// The wallpaper for one mode, or `None` for a palette-only theme that
+    /// draws a solid desktop colour.
+    pub fn wallpaper(&self, mode: Mode) -> Option<PathBuf> {
+        self.mode_palette(mode)
+            .wallpaper
+            .as_deref()
+            .map(|name| self.dir.join("wallpapers").join(name))
     }
 
     /// Text that would be hard to read (below 4.5:1), as the NAS build checks.
@@ -421,7 +715,7 @@ impl Theme {
     }
 }
 
-/// Where the theme files are: `FELLOWSHIP_THEMES_DIR`, the installed
+/// Where the shipped theme files are: `FELLOWSHIP_THEMES_DIR`, the installed
 /// `/usr/share/fellowship/themes`, or, for a development build, the folder
 /// `FELLOWSHIP_DEV_THEMES_DIR` named when this was compiled
 /// (fellowship-desktop's `.cargo/config.toml` names its `themes/`).
@@ -436,7 +730,9 @@ pub fn themes_dir() -> PathBuf {
     option_env!("FELLOWSHIP_DEV_THEMES_DIR").map_or(installed, PathBuf::from)
 }
 
-/// Every theme in a folder, Fellowship first, then by `order` and name.
+/// Every theme in a single folder, Fellowship first, then by `order` and id.
+/// Fails on the first broken file; use [`discover`] when loading user themes
+/// alongside shipped ones so one broken file does not hide the collection.
 pub fn all(dir: &Path) -> Result<Vec<Theme>, Error> {
     let entries = std::fs::read_dir(dir).map_err(|e| err(format!("{}: {e}", dir.display())))?;
     let mut themes = Vec::new();
@@ -467,21 +763,35 @@ pub fn chosen_id() -> String {
 /// The session's theme and, when the chosen one could not be used, why.
 pub type Current = std::sync::Arc<(Theme, Option<String>)>;
 
-fn current_cell() -> &'static RwLock<Option<Current>> {
-    static CURRENT: RwLock<Option<Current>> = RwLock::new(None);
-    &CURRENT
+#[derive(Debug, Clone)]
+struct LoadedState {
+    current: Current,
+    chosen_id: String,
+    revision: Option<String>,
+}
+
+fn state_cell() -> &'static RwLock<Option<LoadedState>> {
+    static STATE: RwLock<Option<LoadedState>> = RwLock::new(None);
+    &STATE
+}
+
+fn load_state() -> LoadedState {
+    let chosen = chosen_id();
+    let revision = applied_revision();
+    let current = std::sync::Arc::new(load_chosen(&chosen));
+    LoadedState { current, chosen_id: chosen, revision }
 }
 
 /// The session's theme, loaded on first use and again after [`reload`].
-/// Falls back to Fellowship if the chosen one is missing or broken, and to
-/// the built-in copy of Fellowship if the theme folder has none either; the
-/// message says why, for the log.
+/// Searches shipped themes first (their IDs are reserved), then user themes,
+/// falling back to Fellowship if the chosen one is missing or broken, and to
+/// the built-in copy of Fellowship if the shipped folder has none either.
 pub fn current() -> Current {
-    if let Some(theme) = current_cell().read().unwrap_or_else(|e| e.into_inner()).as_ref() {
-        return theme.clone();
+    if let Some(state) = state_cell().read().unwrap_or_else(|e| e.into_inner()).as_ref() {
+        return state.current.clone();
     }
-    let mut cell = current_cell().write().unwrap_or_else(|e| e.into_inner());
-    cell.get_or_insert_with(|| std::sync::Arc::new(load_chosen())).clone()
+    let mut cell = state_cell().write().unwrap_or_else(|e| e.into_inner());
+    cell.get_or_insert_with(load_state).current.clone()
 }
 
 fn mode_cell() -> &'static RwLock<Option<Mode>> {
@@ -506,10 +816,11 @@ pub fn colours() -> Colours {
 }
 
 /// The wallpaper to show: the one chosen in Settings while its picture is
-/// there, else the session theme's own for the session's mode.
-pub fn wallpaper() -> PathBuf {
+/// there, else the session theme's own for the session's mode, or `None` when
+/// the active theme is palette-only (solid desktop colour).
+pub fn wallpaper() -> Option<PathBuf> {
     match wallpaper::saved().usable_picture() {
-        Some(p) => p.to_path_buf(),
+        Some(p) => Some(p.to_path_buf()),
         None => current().0.wallpaper(mode()),
     }
 }
@@ -519,29 +830,46 @@ pub fn wallpaper_fit() -> wallpaper::Fit {
     wallpaper::saved().fit
 }
 
-/// Whether Settings saved a new text choice or icon set since they were last
-/// read: apps that poll call this on their tick and [`reload`] when it says so.
+/// Whether Settings or Theme Studio applied a new theme, revision, mode, text
+/// choice, or icon set since they were last read.
+///
+/// Saving edits to a user theme without applying does *not* bump the revision,
+/// so polling apps stay untouched until Apply.
 pub fn choices_changed() -> bool {
-    fonts::saved() != fonts::current() || icons::saved() != icons::current()
+    let theme_or_rev_changed = {
+        let guard = state_cell().read().unwrap_or_else(|e| e.into_inner());
+        match guard.as_ref() {
+            Some(state) => {
+                state.chosen_id != chosen_id() || state.revision != applied_revision()
+            }
+            None => false,
+        }
+    };
+    theme_or_rev_changed
+        || mode::now() != mode()
+        || fonts::saved() != fonts::current()
+        || icons::saved() != icons::current()
 }
 
-/// Read the chosen theme, mode, text choice and icon set again, after Settings changed
-/// them or the day turned. Returns the theme now in use.
+/// Read the chosen theme, applied revision, mode, text choice and icon set
+/// again, after Settings/Studio changed them or the day turned. Returns the
+/// theme now in use.
 pub fn reload() -> Current {
     *mode_cell().write().unwrap_or_else(|e| e.into_inner()) = Some(mode::now());
     fonts::reload();
     icons::reload();
-    let fresh: Current = std::sync::Arc::new(load_chosen());
-    *current_cell().write().unwrap_or_else(|e| e.into_inner()) = Some(fresh.clone());
-    fresh
+    let fresh = load_state();
+    let current = fresh.current.clone();
+    *state_cell().write().unwrap_or_else(|e| e.into_inner()) = Some(fresh);
+    current
 }
 
-fn load_chosen() -> (Theme, Option<String>) {
-    let dir = themes_dir();
-    let id = chosen_id();
-    match Theme::load(&dir.join(format!("{id}.toml"))) {
+fn load_chosen(id: &str) -> (Theme, Option<String>) {
+    let shipped = themes_dir();
+    let user = user_themes_dir();
+    match find_by_id(id, &shipped, user.as_deref()) {
         Ok(theme) => (theme, None),
-        Err(why) => match Theme::load(&dir.join("fellowship.toml")) {
+        Err(why) => match Theme::load_with_origin(&shipped.join("fellowship.toml"), ThemeOrigin::Shipped) {
             Ok(fallback) => (fallback, Some(format!("theme {id} unusable, using Fellowship: {why}"))),
             Err(also) => (
                 Theme::builtin(),
@@ -571,6 +899,13 @@ pub fn config_home() -> Option<PathBuf> {
         .or_else(|| std::env::var_os("HOME").map(|h| PathBuf::from(h).join(".config")))
 }
 
+pub fn data_home() -> Option<PathBuf> {
+    std::env::var_os("XDG_DATA_HOME")
+        .map(PathBuf::from)
+        .filter(|d| !d.as_os_str().is_empty())
+        .or_else(|| std::env::var_os("HOME").map(|h| PathBuf::from(h).join(".local/share")))
+}
+
 /// The FellowshipOS tree, used on the panel's Apps button. It belongs to the
 /// desktop, not a theme, so it lives in fellowship-desktop's assets: installed,
 /// from `FELLOWSHIP_DATA_DIR`, or for a development build from the folder
@@ -583,7 +918,8 @@ pub fn logo() -> PathBuf {
     if installed.exists() {
         return installed;
     }
-    option_env!("FELLOWSHIP_DEV_DATA_DIR").map_or(installed, |dir| PathBuf::from(dir).join("icons/fellowship-tree.png"))
+    option_env!("FELLOWSHIP_DEV_DATA_DIR")
+        .map_or(installed, |dir| PathBuf::from(dir).join("icons/fellowship-tree.png"))
 }
 
 #[cfg(test)]
@@ -594,6 +930,10 @@ mod tests {
     fn the_built_in_fellowship_reads() {
         let builtin = Theme::builtin();
         assert_eq!(builtin.id, "fellowship");
+        assert_eq!(builtin.format_version, 1);
+        assert!(builtin.is_shipped());
+        assert!(builtin.wallpaper(Mode::Dark).is_some());
+        assert!(builtin.wallpaper(Mode::Light).is_some());
     }
 
     #[test]
