@@ -1,6 +1,6 @@
 # FellowshipOS federated repository architecture
 
-> **CURRENT, not a migration proposal.** As of FellowshipOS Desktop **0.15.0** (2026-12-03), the desktop is the integrating product, **not** the source repository for all apps. The former monolithic layouts (through Desktop 0.13.x) and the 0.14.0/0.15.0 extraction work are historical. This document is the shared, public ownership map for humans and coding agents. Always check the live repository state before acting; version examples below are not immutable.
+> **CURRENT, not a migration proposal.** As of FellowshipOS Desktop **0.15.0** (2026-12-03), the desktop is the integrating product, **not** the source repository for all apps. The earlier monolithic layout and the staged extraction work in Desktop 0.12.0–0.15.0 are historical. This document is the shared, public ownership map for humans and coding agents. Always check the live repository state before acting; version examples below are not immutable.
 
 ## Repository ownership: edit the owner, not a leftover copy
 
