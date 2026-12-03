@@ -1,5 +1,22 @@
 # Changelog
 
+## 0.5.0 (2026-12-03)
+
+- `fellowship-theme`:
+  - Added optional per-theme `login_wallpaper` field (separate from desktop
+    wallpapers) with filename validation, TOML serialization, asset copying and
+    pruning (`Theme::login_wallpaper`, `Theme::login_wallpaper_name`,
+    `Theme::set_login_wallpaper`, `Theme::resolved_login_wallpaper`,
+    `default_login_wallpaper`).
+  - Built-in Fellowship theme (`data/fellowship.toml`) declares
+    `login_wallpaper = "fellowship-login.jpg"` as the default login/lock
+    artwork fallback.
+  - Added `greeter::save_custom_atomic` and `greeter::detect_image_extension`
+    plus `Appearance.custom` so user-owned custom themes and their validated
+    PNG/JPEG/WebP login wallpapers persist safely in `/var/lib/fellowship/greeter/`
+    across logout and reboot without exposing `/home`, and clean up when
+    switching back to a shipped theme.
+
 ## 0.4.0 (2026-12-02)
 
 - `fellowship-theme::icons::files`: finding an icon's file in the chosen icon
