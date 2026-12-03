@@ -531,6 +531,7 @@ pub fn prune_unused_wallpapers(theme: &Theme) -> std::io::Result<()> {
     let keep: BTreeSet<&str> = [
         theme.dark().wallpaper.as_deref(),
         theme.light().wallpaper.as_deref(),
+        theme.login_wallpaper_name(),
     ]
     .into_iter()
     .flatten()
@@ -634,6 +635,7 @@ pub fn save_user(theme: &Theme) -> Result<Theme, Error> {
 fn copy_referenced_wallpapers(theme: &mut Theme, target_dir: &Path) -> Result<(), Error> {
     let dark_src = theme.wallpaper(Mode::Dark);
     let light_src = theme.wallpaper(Mode::Light);
+    let login_src = theme.login_wallpaper();
 
     let mut dark_name = None;
     if let Some(src) = dark_src
@@ -644,12 +646,25 @@ fn copy_referenced_wallpapers(theme: &mut Theme, target_dir: &Path) -> Result<()
         dark_name = Some(copied);
     }
 
+    let mut light_name = None;
     if let Some(src) = light_src
         && src.is_file()
     {
         let preserve: Vec<&str> = dark_name.as_deref().into_iter().collect();
         let copied = copy_wallpaper_asset(&src, target_dir, &preserve)?;
-        theme.set_mode_wallpaper(Mode::Light, Some(copied))?;
+        theme.set_mode_wallpaper(Mode::Light, Some(copied.clone()))?;
+        light_name = Some(copied);
+    }
+
+    if let Some(src) = login_src
+        && src.is_file()
+    {
+        let preserve: Vec<&str> = [dark_name.as_deref(), light_name.as_deref()]
+            .into_iter()
+            .flatten()
+            .collect();
+        let copied = copy_wallpaper_asset(&src, target_dir, &preserve)?;
+        theme.set_login_wallpaper(Some(copied))?;
     }
 
     Ok(())
@@ -928,6 +943,8 @@ struct SerializedTheme<'a> {
     author: Option<&'a str>,
     #[serde(skip_serializing_if = "Option::is_none")]
     order: Option<i64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    login_wallpaper: Option<&'a str>,
     dark: SerializedMode<'a>,
     light: SerializedMode<'a>,
 }
@@ -954,6 +971,7 @@ pub(crate) fn format_theme_toml(theme: &Theme) -> Result<String, Error> {
         name: &theme.name,
         author: theme.author.as_deref().filter(|s| !s.trim().is_empty()),
         order: (theme.order != 99).then_some(theme.order),
+        login_wallpaper: theme.login_wallpaper_name(),
         dark: serialize_mode(theme.dark()),
         light: serialize_mode(theme.light()),
     };

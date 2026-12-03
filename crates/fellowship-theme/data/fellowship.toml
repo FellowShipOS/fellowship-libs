@@ -3,6 +3,7 @@
 # daylight.
 name = "Fellowship"
 order = 1
+login_wallpaper = "fellowship-login.jpg"
 
 [dark]
 window = "#101A17"     # midnight forest

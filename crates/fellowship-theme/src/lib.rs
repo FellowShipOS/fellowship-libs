@@ -164,6 +164,8 @@ struct ThemeFile {
     name: Option<String>,
     author: Option<String>,
     order: Option<i64>,
+    #[serde(default)]
+    login_wallpaper: Option<String>,
     dark: ModeFile,
     light: ModeFile,
 }
@@ -178,6 +180,10 @@ pub struct Theme {
     pub format_version: u32,
     pub order: i64,
     pub origin: ThemeOrigin,
+    /// Optional dedicated login and lock screen background filename inside
+    /// `<theme_dir>/wallpapers/`. When `None`, the login and lock screens fall
+    /// back to the default Fellowship archway artwork.
+    login_wallpaper: Option<String>,
     dark: ModePalette,
     light: ModePalette,
     dir: PathBuf,
@@ -405,6 +411,7 @@ impl Theme {
             format_version: FORMAT_VERSION,
             order: 99,
             origin,
+            login_wallpaper: None,
             dark,
             light,
             dir,
@@ -473,6 +480,15 @@ impl Theme {
             .filter(|s| !s.is_empty())
             .map(str::to_string);
 
+        let login_wallpaper = file
+            .login_wallpaper
+            .map(|s| s.trim().to_string())
+            .filter(|s| !s.is_empty());
+        if let Some(ref w) = login_wallpaper {
+            storage::validate_wallpaper_name(w)
+                .map_err(|e| err(format!("{id}: login_wallpaper {e}")))?;
+        }
+
         let dark = parse_mode_file(&id, Mode::Dark, file.dark)?;
         let light = parse_mode_file(&id, Mode::Light, file.light)?;
 
@@ -483,6 +499,7 @@ impl Theme {
             format_version,
             order: file.order.unwrap_or(99),
             origin,
+            login_wallpaper,
             dark,
             light,
             dir,
@@ -550,6 +567,32 @@ impl Theme {
         Ok(())
     }
 
+    /// Relative filename of this theme's dedicated login/lock screen background
+    /// inside `<theme_dir>/wallpapers/`, if set.
+    pub fn login_wallpaper_name(&self) -> Option<&str> {
+        self.login_wallpaper.as_deref()
+    }
+
+    /// Full path to this theme's dedicated login/lock screen background, if set.
+    /// When `None`, the login and lock screens fall back to the default
+    /// Fellowship archway artwork.
+    pub fn login_wallpaper(&self) -> Option<PathBuf> {
+        self.login_wallpaper
+            .as_deref()
+            .map(|name| self.dir.join("wallpapers").join(name))
+    }
+
+    /// Set or clear this theme's dedicated login/lock screen background filename
+    /// (validating filename safety).
+    pub fn set_login_wallpaper(&mut self, filename: Option<String>) -> Result<(), Error> {
+        let cleaned = filename.map(|s| s.trim().to_string()).filter(|s| !s.is_empty());
+        if let Some(ref name) = cleaned {
+            storage::validate_wallpaper_name(name)?;
+        }
+        self.login_wallpaper = cleaned;
+        Ok(())
+    }
+
     /// Base directory containing this theme's `wallpapers/` folder.
     pub fn dir(&self) -> &Path {
         &self.dir
@@ -572,6 +615,10 @@ impl Theme {
                 "{}: unsupported format_version {} (supported: 1..={FORMAT_VERSION})",
                 self.id, self.format_version
             )));
+        }
+        if let Some(ref w) = self.login_wallpaper {
+            storage::validate_wallpaper_name(w)
+                .map_err(|e| err(format!("{}: login_wallpaper {e}", self.id)))?;
         }
         for (mode, palette) in [(Mode::Dark, &self.dark), (Mode::Light, &self.light)] {
             if let Some(ref w) = palette.wallpaper {
@@ -686,6 +733,18 @@ impl Theme {
             .wallpaper
             .as_deref()
             .map(|name| self.dir.join("wallpapers").join(name))
+    }
+
+    /// Resolve this theme's login/lock screen background, falling back to the
+    /// default Fellowship archway artwork (`default_login_wallpaper()`) when
+    /// this theme does not declare one or its file is missing.
+    pub fn resolved_login_wallpaper(&self) -> PathBuf {
+        if let Some(path) = self.login_wallpaper()
+            && path.is_file()
+        {
+            return path;
+        }
+        default_login_wallpaper()
     }
 
     /// Text that would be hard to read (below 4.5:1), as the NAS build checks.
@@ -906,6 +965,12 @@ pub fn data_home() -> Option<PathBuf> {
         .or_else(|| std::env::var_os("HOME").map(|h| PathBuf::from(h).join(".local/share")))
 }
 
+/// Default FellowshipOS login and lock screen archway artwork path inside
+/// `themes_dir()`.
+pub fn default_login_wallpaper() -> PathBuf {
+    themes_dir().join("wallpapers").join("fellowship-login.jpg")
+}
+
 /// The FellowshipOS tree, used on the panel's Apps button. It belongs to the
 /// desktop, not a theme, so it lives in fellowship-desktop's assets: installed,
 /// from `FELLOWSHIP_DATA_DIR`, or for a development build from the folder
@@ -934,6 +999,24 @@ mod tests {
         assert!(builtin.is_shipped());
         assert!(builtin.wallpaper(Mode::Dark).is_some());
         assert!(builtin.wallpaper(Mode::Light).is_some());
+        assert_eq!(builtin.login_wallpaper_name(), Some("fellowship-login.jpg"));
+    }
+
+    #[test]
+    fn login_wallpaper_validates_and_round_trips() {
+        let mut t = Theme::builtin();
+        assert!(t.set_login_wallpaper(Some("../evil.jpg".into())).is_err());
+        t.set_login_wallpaper(Some("gate.png".into())).unwrap();
+        assert_eq!(t.login_wallpaper_name(), Some("gate.png"));
+        let toml_text = t.to_toml().unwrap();
+        assert!(toml_text.contains("login_wallpaper = \"gate.png\""));
+        let reparsed = Theme::parse_str(&toml_text, "fellowship".into(), t.dir().to_path_buf(), ThemeOrigin::User).unwrap();
+        assert_eq!(reparsed.login_wallpaper_name(), Some("gate.png"));
+
+        t.set_login_wallpaper(None).unwrap();
+        let toml_text = t.to_toml().unwrap();
+        assert!(!toml_text.contains("login_wallpaper"));
+        assert_eq!(t.resolved_login_wallpaper(), default_login_wallpaper());
     }
 
     #[test]
