@@ -1,5 +1,9 @@
 # Repository guidance
 
+> **CURRENT ARCHITECTURE: FEDERATED (Desktop 0.15.0+).** Read the [repository ownership map](https://github.com/slackerchris/fellowship-libs/blob/main/ARCHITECTURE.md) before changing code, checking versions, or following a dated handoff. This checkout owns the shared Rust crates and shared theme format/API. It does **not** own the greeter/lock UI or Theme Studio editor.
+>
+> **Mandatory preflight:** check `git status --short --branch`, fetch `origin`, compare `HEAD` with `origin/main`, inspect actual repository paths, and verify dependency tags/lockfiles/PINs. If a checkout is behind or diverged, preserve local work and reconcile with current upstream **before** implementation. No destructive resets or force-pushes. Older monolithic paths and migration-phase instructions are historical, not current ownership.
+
 **fellowship-libs** holds the small crates that more than one FellowshipOS
 app uses (see README.md). They moved here from fellowship-desktop on
 2026-12-02 with their history; the plan is fellowship-desktop's
