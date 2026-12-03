@@ -1,5 +1,27 @@
 # Changelog
 
+## 0.3.0 (2026-12-02)
+
+- `fellowship-theme` (Theme Studio Phase 1):
+  - Breaking API change: `Theme::wallpaper` and `fellowship_theme::wallpaper`
+    now return `Option<PathBuf>` so palette-only themes can omit wallpapers and
+    draw a solid desktop colour.
+  - Added user-owned theme discovery alongside shipped themes (`discover`,
+    `discover_default`, `user_themes_dir`, `ThemeOrigin`), reserving all shipped
+    IDs, skipping broken user files individually with per-file `ThemeProblem`
+    diagnostics, and preserving the built-in Fellowship fallback.
+  - Added `FORMAT_VERSION = 1` (treating unversioned files as v1 and reporting
+    clear unsupported-version errors for future versions), `ModePalette`,
+    `author` metadata, TOML serialization (`Theme::to_toml`), atomic saves
+    (`save_user` / `save_user_theme`), wallpaper asset copying and pruning
+    (`copy_wallpaper_asset`, `prune_unused_wallpapers`), and user theme
+    lifecycle operations (`rename_user`, `duplicate`, `delete_user` with
+    Fellowship fallback when deleting the active theme).
+  - Added applied theme revision tracking (`apply_choice`, `bump_revision`,
+    `applied_revision`) and `FileStamp` so saving edits to the active theme
+    leaves running apps untouched until Apply while reapplying the same theme
+    ID triggers reload for updated colours and same-filename wallpapers.
+
 ## 0.2.0 (2026-12-02)
 
 - `fellowship-ipc` and `fellowship-theme` move here from fellowship-desktop,
