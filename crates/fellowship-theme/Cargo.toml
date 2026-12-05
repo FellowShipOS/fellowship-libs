@@ -2,6 +2,7 @@
 name = "fellowship-theme"
 description = "FellowshipOS themes: reading the theme files, the built-in Fellowship theme, fonts, icons and wallpapers"
 version.workspace = true
+license.workspace = true
 edition.workspace = true
 
 [dependencies]

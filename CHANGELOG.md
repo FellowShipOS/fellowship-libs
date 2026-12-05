@@ -1,7 +1,9 @@
 # Changelog
 
-## Unreleased
+## 0.6.1 (2026-12-05)
 
+- Licensing: the repository and all workspace crates are explicitly MIT
+  licensed, with a root LICENSE and `license.workspace = true` in every crate.
 - Documentation: register the independent Fellowship Notepad repository and its
   tag-pinned Desktop package integration. No shared API or theme format change.
 

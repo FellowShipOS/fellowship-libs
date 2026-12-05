@@ -2,6 +2,7 @@
 name = "freedesktop-trash"
 description = "The freedesktop Trash, shared by Strider and Westlight"
 version.workspace = true
+license.workspace = true
 edition.workspace = true
 
 [dependencies]

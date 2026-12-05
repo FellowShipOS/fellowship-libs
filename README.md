@@ -37,3 +37,7 @@ cargo test --workspace
 ```
 
 `open-with` needs GLib's development files (`libglib2.0-dev` on Debian).
+
+## License
+
+MIT; see [LICENSE](LICENSE). All workspace crates inherit `license.workspace = true`.

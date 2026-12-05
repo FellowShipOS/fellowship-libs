@@ -2,6 +2,7 @@
 name = "natural-order"
 description = "Natural file name order shared by Strider and Westlight"
 version.workspace = true
+license.workspace = true
 edition.workspace = true
 
 [dependencies]

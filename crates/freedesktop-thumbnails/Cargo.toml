@@ -2,6 +2,7 @@
 name = "freedesktop-thumbnails"
 description = "The freedesktop thumbnail cache, shared by Strider and Westlight"
 version.workspace = true
+license.workspace = true
 edition.workspace = true
 
 [dependencies]

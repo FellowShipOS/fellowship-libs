@@ -2,6 +2,7 @@
 name = "strider-view"
 description = "What Strider was showing when it opened a file, for Westlight to go through in the same order"
 version.workspace = true
+license.workspace = true
 edition.workspace = true
 
 [dependencies]
