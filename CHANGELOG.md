@@ -1,5 +1,21 @@
 # Changelog
 
+## 0.6.0 (2026-12-04)
+
+- `fellowship-focus` moved here from `fellowship-desktop` so Strider, Westlight,
+  Theme Studio, and Desktop share one keyboard-focus and text-input library:
+  - Added `Button::id` on `fellowship_focus::button`.
+  - Added `fellowship_focus::text_input`: drop-in replacement for
+    `iced::widget::text_input` with right-click and `ContextMenu`/`Shift+F10`
+    editing context menu (Undo, Redo, Cut, Copy, Paste, Select All, clamping
+    inside viewport edges and respecting `.secure(true)`), per-field Undo/Redo
+    (`Ctrl+Z`, `Ctrl+Shift+Z`, `Ctrl+Y`) that captures those shortcuts while
+    focused, and middle-click primary-selection paste plus primary-selection
+    sync on ordinary fields.
+- `fellowship-ipc`:
+  - Added backward-compatible `mirror_of: Option<String>` (`#[serde(default)]`)
+    to `OutputInfo` and `LayoutEntry` for Display Mirror mode.
+
 ## 0.5.0 (2026-12-03)
 
 - `fellowship-theme`:

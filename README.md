@@ -14,6 +14,7 @@ and [Westlight](https://github.com/slackerchris/westlight), the image viewer.
 | `open-with` | The apps that open a file type, through GIO |
 | `strider-view` | The note Strider leaves when it opens a file, so Westlight goes through the pictures in Strider's order |
 | `fellowship-ipc` | The messages between the FellowshipOS compositor and its tools and apps (the `fellowship-msg` command stays in fellowship-desktop) |
+| `fellowship-focus` | Keyboard focus for iced buttons (`Focusable`, `button`, `next`/`previous`) and shared editable `text_input` (right-click/`Shift+F10` edit menu, per-field Undo/Redo, middle-click primary-selection paste) |
 | `fellowship-theme` | FellowshipOS themes: reading the theme files, the built-in Fellowship theme, fonts, icons (the icon set chosen, and finding an icon's file in it: `icons::files`) and wallpapers. The theme files themselves are fellowship-desktop's `themes/` |
 | `fellowship-util` | Writing a file all or nothing (`atomic_write`), and starting a program in a session of its own (`OwnSession`) |
 
