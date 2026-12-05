@@ -393,6 +393,10 @@ pub struct OutputInfo {
     /// "Make Model", for people.
     #[serde(default)]
     pub label: String,
+    /// When set, this output mirrors (replicas) the named output instead of
+    /// extending the desktop beside it.
+    #[serde(default)]
+    pub mirror_of: Option<String>,
 }
 
 fn yes() -> bool {
@@ -443,6 +447,9 @@ pub struct LayoutEntry {
     pub primary: bool,
     pub enabled: bool,
     pub transform: Rotation,
+    /// When set, mirror the named output rather than extending the desktop.
+    #[serde(default)]
+    pub mirror_of: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -638,5 +645,30 @@ pub fn button_code(name: &str) -> Option<u32> {
         "right" => Some(0x111),
         "middle" => Some(0x112),
         _ => None,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn layout_entry_mirror_of_is_backward_compatible() {
+        let old = r#"{"name":"HDMI-A-1","x":1920,"y":0,"primary":false,"enabled":true,"transform":"normal"}"#;
+        let parsed: LayoutEntry = serde_json::from_str(old).expect("parse legacy LayoutEntry");
+        assert_eq!(parsed.mirror_of, None);
+
+        let mirrored = LayoutEntry {
+            name: "HDMI-A-1".into(),
+            x: 0,
+            y: 0,
+            primary: false,
+            enabled: true,
+            transform: Rotation::Normal,
+            mirror_of: Some("eDP-1".into()),
+        };
+        let json = serde_json::to_string(&mirrored).unwrap();
+        let round: LayoutEntry = serde_json::from_str(&json).unwrap();
+        assert_eq!(round, mirrored);
     }
 }
