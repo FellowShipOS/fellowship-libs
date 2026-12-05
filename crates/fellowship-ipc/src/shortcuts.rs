@@ -27,6 +27,7 @@ pub enum ShortcutAction {
     CycleLayoutNext,
     CycleLayoutPrev,
     RestartShell,
+    ClipboardHistory,
     // Windows
     CloseWindow,
     MinimizeWindow,
@@ -51,7 +52,7 @@ pub enum ShortcutAction {
 }
 
 impl ShortcutAction {
-    pub const ALL: [ShortcutAction; 28] = [
+    pub const ALL: [ShortcutAction; 29] = [
         ShortcutAction::LockScreen,
         ShortcutAction::OpenTaskManager,
         ShortcutAction::OpenTaskManagerAlt,
@@ -60,6 +61,7 @@ impl ShortcutAction {
         ShortcutAction::CycleLayoutNext,
         ShortcutAction::CycleLayoutPrev,
         ShortcutAction::RestartShell,
+        ShortcutAction::ClipboardHistory,
         ShortcutAction::CloseWindow,
         ShortcutAction::MinimizeWindow,
         ShortcutAction::ToggleMaximize,
@@ -92,6 +94,7 @@ impl ShortcutAction {
             Self::CycleLayoutNext => "cycle-layout-next",
             Self::CycleLayoutPrev => "cycle-layout-prev",
             Self::RestartShell => "restart-shell",
+            Self::ClipboardHistory => "clipboard-history",
             Self::CloseWindow => "close-window",
             Self::MinimizeWindow => "minimize-window",
             Self::ToggleMaximize => "toggle-maximize",
@@ -129,6 +132,7 @@ impl ShortcutAction {
             Self::CycleLayoutNext => "Next keyboard layout",
             Self::CycleLayoutPrev => "Previous keyboard layout",
             Self::RestartShell => "Restart the desktop shell",
+            Self::ClipboardHistory => "Clipboard history",
             Self::CloseWindow => "Close window",
             Self::MinimizeWindow => "Minimize window",
             Self::ToggleMaximize => "Maximize or restore window",
@@ -161,7 +165,8 @@ impl ShortcutAction {
             | Self::ScreenshotWindow
             | Self::CycleLayoutNext
             | Self::CycleLayoutPrev
-            | Self::RestartShell => ShortcutGroup::System,
+            | Self::RestartShell
+            | Self::ClipboardHistory => ShortcutGroup::System,
             _ => ShortcutGroup::Windows,
         }
     }
@@ -179,6 +184,7 @@ impl ShortcutAction {
             Self::CycleLayoutNext => super_only("Space"),
             Self::CycleLayoutPrev => super_shift("Space"),
             Self::RestartShell => super_shift("r"),
+            Self::ClipboardHistory => super_only("v"),
             Self::CloseWindow => super_only("q"),
             Self::MinimizeWindow => super_only("h"),
             Self::ToggleMaximize => super_only("m"),

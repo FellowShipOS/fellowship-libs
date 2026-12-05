@@ -1,5 +1,23 @@
 # Changelog
 
+## 0.7.1 (2026-12-05)
+
+- Brings 0.7.0's clipboard history and 0.6.1's MIT licensing together on
+  main. No API change from 0.7.0; the v0.7.0 tag itself carries no LICENSE.
+
+## 0.7.0 (2026-12-04)
+
+- `fellowship-ipc`: clipboard history (FellowshipOS Desktop DESK-023):
+  - New `clipboard` module: `ClipEntry`, `ClipKind`, `ClipboardSettings`
+    (history, keep, keep-pins, other-tools) with `parse`/`format` for
+    `~/.config/fellowship/clipboard`, base64 helpers, `KEEP_CHOICES`,
+    `MAX_PINS`, `THUMBNAIL_HEIGHT`.
+  - Requests `ClipboardHistory`, `ClipboardPaste { id, paste }`,
+    `ClipboardPin`, `ClipboardRemove`, `ClipboardClear`, `ClipboardSettings`,
+    `SetClipboardSettings`; responses `ClipboardHistory`, `ClipboardSettings`.
+  - Shell requests `OpenClipboard` and `ClipboardChanged`.
+  - `ShortcutAction::ClipboardHistory`, default Super+V.
+
 ## 0.6.1 (2026-12-05)
 
 - Licensing: the repository and all workspace crates are explicitly MIT
