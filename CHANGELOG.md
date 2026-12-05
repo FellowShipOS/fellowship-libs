@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- Documentation: register the independent Fellowship Notepad repository and its
+  tag-pinned Desktop package integration. No shared API or theme format change.
+
 ## 0.6.0 (2026-12-04)
 
 - `fellowship-focus` moved here from `fellowship-desktop` so Strider, Westlight,

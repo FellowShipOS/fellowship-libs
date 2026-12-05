@@ -1,10 +1,9 @@
 # fellowship-libs
 
-**Federated architecture:** This is the independent home of shared crates, not the desktop app or the editor. Before touching a feature, read the [repository ownership map](ARCHITECTURE.md) and this repo's [agent guidance](AGENTS.md). Desktop, Strider, Theme Studio and Westlight release independently.
+**Federated architecture:** This is the independent home of shared crates, not the desktop app or the editor. Before touching a feature, read the [repository ownership map](ARCHITECTURE.md) and this repo's [agent guidance](AGENTS.md). Desktop, Strider, Theme Studio, Westlight and Fellowship Notepad release independently.
 
-Small Rust crates shared by the FellowshipOS apps: Strider, the file manager
-in [fellowship-desktop](https://github.com/slackerchris/fellowship-desktop),
-and [Westlight](https://github.com/slackerchris/westlight), the image viewer.
+Small Rust crates shared by FellowshipOS applications, including Strider,
+Westlight, Theme Studio, Fellowship Notepad and FellowshipOS Desktop.
 
 | Crate | What it does |
 | --- | --- |

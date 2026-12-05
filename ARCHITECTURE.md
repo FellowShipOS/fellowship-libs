@@ -6,11 +6,12 @@
 
 | Repository | Canonical owner of | Integration contract |
 | --- | --- | --- |
-| [slackerchris/fellowship-desktop](https://github.com/slackerchris/fellowship-desktop) (private) | Rust compositor, shell, greet/lock screens, Settings and other session apps, **The Grey**, desktop theme definitions and installed artwork, image/ISO builder, installer, apt feed and cross-app/system tests | Integrates independent packages and tag-pinned `fellowship-libs` via Cargo; owns `image/{strider,westlight,theme-studio}/PIN`. |
+| [slackerchris/fellowship-desktop](https://github.com/slackerchris/fellowship-desktop) (private) | Rust compositor, shell, greet/lock screens, Settings and other session apps, **The Grey**, desktop theme definitions and installed artwork, image/ISO builder, installer, apt feed and cross-app/system tests | Integrates independent packages and tag-pinned `fellowship-libs` via Cargo; owns `image/{strider,westlight,theme-studio,notepad}/PIN`. |
 | [slackerchris/fellowship-libs](https://github.com/slackerchris/fellowship-libs) (public, **this repository**) | Shared reusable Rust crates: `fellowship-theme`, `fellowship-ipc`, `fellowship-focus`, `fellowship-util`, `natural-order`, `freedesktop-trash`, `freedesktop-thumbnails`, `open-with`, `strider-view` | Versioned release tags; consumers pin tags and commit their `Cargo.lock`. Never depend on the private desktop checkout. |
 | [slackerchris/strider](https://github.com/slackerchris/strider) (public) | Strider file manager implementation (`fellowship-files` binary / `org.fellowship.Files` app ID), its app-specific tests, and `docs/files-design.md` | Standalone repository and independently versioned `strider` .deb, built from desktop's `image/strider/PIN`; desktop keeps cross-app/nested tests. |
 | [slackerchris/fellowship-theme-studio](https://github.com/slackerchris/fellowship-theme-studio) (public) | Theme Studio application, editor, generator, portable `.fellowship-theme` packages, app-specific tests and its design plan | Independently versioned `fellowship-theme-studio` .deb built from desktop's `image/theme-studio/PIN`. Theme *format, parsing and shared theme API* belong in `fellowship-libs`. |
 | [slackerchris/westlight](https://github.com/slackerchris/westlight) (public) | Westlight image viewer/editor, core, app-specific tests and its design spec | Standalone build by default; desktop enables the `fellowship` feature and builds the independent `westlight` package from `image/westlight/PIN`. |
+| [slackerchris/fellowship-notepad](https://github.com/slackerchris/fellowship-notepad) (public) | Fellowship Notepad native editor, RusTXT-derived core, syntax/Markdown support, app-specific tests and upstream synchronization | Standalone build by default; desktop enables the `fellowship` feature and builds the independent `fellowship-notepad` package from `image/notepad/PIN`. |
 
 **Other products are separate:** FellowshipOS Multi-purpose (`~/Git/fellowshipos`) and FellowshipNAS (`~/Git/FellowshipOS-NAS`) are not the Desktop repository and are not required build-time dependencies. Do not silently write code across products.
 
@@ -19,7 +20,7 @@
 - **Login/lock UI, authentication, session behavior, wallpaper rendering, shipped default Fellowship archway artwork:** `fellowship-desktop` (greeter/lock/shell/assets/theme files).
 - **Theme Studio user interface**, including a choice to configure login/lock wallpaper: `fellowship-theme-studio`.
 - **Shared theme fields, parsing/serialization, discovery and validation**, including any `login_wallpaper` schema/API: `fellowship-libs` (`fellowship-theme`). `fellowship-desktop/themes/fellowship.toml` and the library's built-in `crates/fellowship-theme/data/fellowship.toml` must remain synchronized and validated by desktop tests.
-- **File manager behavior:** `strider`. **Image viewer behavior:** `westlight`. **Shared icon-file lookup and helpers:** `fellowship-libs`. **Desktop app list/favorites and release metadata:** `fellowship-desktop`.
+- **File manager behavior:** `strider`. **Image viewer behavior:** `westlight`. **Text editor behavior:** `fellowship-notepad`. **Shared icon-file lookup and helpers:** `fellowship-libs`. **Desktop app list/favorites and release metadata:** `fellowship-desktop`.
 - The Grey remains part of `fellowship-desktop`; do not invent a split for it.
 
 **An architectural requirement is not proof of implementation.** Confirm source/tests/tag pins before claiming a feature ships. The themed login wallpaper work may be in progress even though Theme Studio already exists as a separate package.
@@ -36,7 +37,7 @@
 ## Cross-repository change and release order
 
 1. Implement/test shared API or theme-format changes in `fellowship-libs`. Tag a release; do not retarget an existing tag.
-2. Update and test affected independent apps (Theme Studio, Strider, Westlight) against the new **tag**, not an uncommitted local path override. Release/tag each changed app.
+2. Update and test affected independent apps (Theme Studio, Strider, Westlight, Fellowship Notepad) against the new **tag**, not an uncommitted local path override. Release/tag each changed app.
 3. Update `fellowship-desktop` only for its owned behavior and **dependency/pin integration**: Cargo tag references + lockfile, and the independent package `image/*/PIN` tag **and matching commit**. Test the desktop and cross-app integrations.
 4. Release packages/apt feed and ISO **separately** according to Desktop's `docs/versioning.md` and publisher instructions. A source version bump, package publish and ISO publish are different events. Do not publish without requested authorization and checks.
 
@@ -44,7 +45,7 @@ Do **not** bump all repositories merely because one has changed. Independent ver
 
 ## Working tree layout and source of truth
 
-Chris's normal Desktop checkout is `~/Git/fellowship-desktop`. Independent development checkouts belong in its git-ignored `external/` directory: `external/fellowship-libs`, `external/strider`, `external/fellowship-theme-studio`, and `external/westlight`. See Desktop's `docs/local-layout.md` for the user's local layout. **These paths are distinct Git repositories**, not members of the Desktop Cargo workspace or files tracked by Desktop.
+Chris's normal Desktop checkout is `~/Git/fellowship-desktop`. Independent development checkouts belong in its git-ignored `external/` directory: `external/fellowship-libs`, `external/strider`, `external/fellowship-theme-studio`, `external/westlight`, and `external/fellowship-notepad`. See Desktop's `docs/local-layout.md` for the user's local layout. **These paths are distinct Git repositories**, not members of the Desktop Cargo workspace or files tracked by Desktop.
 
 Remote `main`, released Git tags, tag-pinned commits, and current `AGENTS.md` are the sources of truth for the current layout. Desktop's `docs/repo-split-plan.md` describes *how* the extraction happened; some numbered phases and old tag examples there are historical, not marching orders. Verify the current remote head and pinned versions instead of assuming a version from this document.
 
