@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.7.0 (2026-12-04)
+
+- `fellowship-ipc`: clipboard history (FellowshipOS Desktop DESK-023):
+  - New `clipboard` module: `ClipEntry`, `ClipKind`, `ClipboardSettings`
+    (history, keep, keep-pins, other-tools) with `parse`/`format` for
+    `~/.config/fellowship/clipboard`, base64 helpers, `KEEP_CHOICES`,
+    `MAX_PINS`, `THUMBNAIL_HEIGHT`.
+  - Requests `ClipboardHistory`, `ClipboardPaste { id, paste }`,
+    `ClipboardPin`, `ClipboardRemove`, `ClipboardClear`, `ClipboardSettings`,
+    `SetClipboardSettings`; responses `ClipboardHistory`, `ClipboardSettings`.
+  - Shell requests `OpenClipboard` and `ClipboardChanged`.
+  - `ShortcutAction::ClipboardHistory`, default Super+V.
+
 ## 0.6.0 (2026-12-04)
 
 - `fellowship-focus` moved here from `fellowship-desktop` so Strider, Westlight,

@@ -12,6 +12,7 @@ use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
 
+pub mod clipboard;
 pub mod idle;
 pub mod notifications;
 pub mod pointer;
@@ -105,6 +106,12 @@ pub enum ShellRequest {
     /// plugged in, taken away, moved, or made the primary one. The shell
     /// puts a top bar on each and the dock on the primary one.
     Screens { screens: Vec<ScreenInfo> },
+    /// Open (or close) the clipboard history: Super+V, or whatever
+    /// `ShortcutAction::ClipboardHistory` is bound to.
+    OpenClipboard,
+    /// The clipboard history changed (a copy, a pin, a removal): an open
+    /// history popup asks for the list again.
+    ClipboardChanged,
 }
 
 /// One screen, as the shell needs it: its connector name, where it sits in
@@ -287,6 +294,19 @@ pub enum Request {
     /// (so window handling waits for the next log-in). Settings reads this
     /// after an install to say only what still needs a restart.
     UpdateStatus,
+    /// The clipboard history, pinned items first, then newest first.
+    ClipboardHistory,
+    /// Put an entry back on the clipboard. With `paste`, also paste it into
+    /// the window that had the keyboard before the history popup opened
+    /// (Ctrl+V, or Ctrl+Shift+V in a terminal).
+    ClipboardPaste { id: u64, #[serde(default)] paste: bool },
+    ClipboardPin { id: u64, pinned: bool },
+    ClipboardRemove { id: u64 },
+    /// Remove everything but the pinned items.
+    ClipboardClear,
+    ClipboardSettings,
+    /// Apply clipboard settings now, and keep them.
+    SetClipboardSettings { settings: clipboard::ClipboardSettings },
 }
 
 /// What can be shared.
@@ -491,6 +511,8 @@ pub enum Response {
     /// the first upgrade); `comp_changed` is whether the running compositor
     /// is now an old binary, replaced on disk, that runs until next log-in.
     UpdateStatus { stamp: Option<String>, comp_changed: bool },
+    ClipboardHistory { entries: Vec<clipboard::ClipEntry> },
+    ClipboardSettings { settings: clipboard::ClipboardSettings },
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
