@@ -1,0 +1,8 @@
+[package]
+name = "fellowship-focus"
+description = "Keyboard focus for iced buttons and everyday editable text inputs (context menu, undo/redo, primary-selection paste)"
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
+iced = { version = "0.14", features = ["advanced"] }
