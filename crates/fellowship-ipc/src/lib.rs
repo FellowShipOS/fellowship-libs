@@ -203,7 +203,17 @@ pub enum Request {
     ReloadTheme,
     /// Share a screen or a window; answered with the PipeWire node once the
     /// stream has started. The portal asks, after the person has chosen.
-    StartCast { target: CastTarget, app: String, cursor: bool },
+    /// `control` is `true` only for an approved `RemoteDesktop` control session.
+    StartCast {
+        target: CastTarget,
+        app: String,
+        cursor: bool,
+        #[serde(default)]
+        control: bool,
+    },
+    /// Inject remote keyboard or pointer input for an active control cast.
+    /// Strictly portal-authorized and refused whenever the session is locked.
+    RemoteInput { cast_id: u64, event: RemoteInputEvent },
     StopCast { id: u64 },
     /// Stop sharing everything.
     StopCasts,
@@ -325,6 +335,23 @@ pub struct DockCardInfo {
     pub close: (i32, i32, i32, i32),
 }
 
+/// Remote input forwarded by `fellowship-portal` for an active `RemoteDesktop`
+/// control cast.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(tag = "kind", rename_all = "kebab-case")]
+pub enum RemoteInputEvent {
+    /// Absolute pointer position in stream-local logical coordinates (`0..width`, `0..height`).
+    PointerMotion { x: f64, y: f64 },
+    /// Mouse button press/release using Linux evdev button codes (`272` = left, etc.).
+    PointerButton { button: u32, pressed: bool },
+    /// Discrete wheel scroll (`axis`: `0` = vertical, `1` = horizontal).
+    PointerScroll { axis: u32, steps: i32 },
+    /// Keyboard press/release using Linux evdev keycodes (no +8 XKB offset).
+    Key { code: u32, pressed: bool },
+    /// Release all currently held remote buttons and keys for this cast.
+    ReleaseAll,
+}
+
 /// One share.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct CastInfo {
@@ -332,6 +359,9 @@ pub struct CastInfo {
     /// The app it was given to.
     pub app: String,
     pub target: CastTarget,
+    /// Whether this share also grants remote keyboard and pointer control.
+    #[serde(default)]
+    pub control: bool,
 }
 
 /// How long a display change waits to be confirmed before it is undone.
