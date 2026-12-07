@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.8.0 (2026-12-07)
+
+- `fellowship-theme`: icon sizes (FellowshipOS Desktop RC1 G1,
+  `docs/icons-design.md` there). `icons::Choice` gains `sizes: Sizes`, with a
+  `Size` (small, medium, large) each for the dock, the launcher and Strider's
+  folders. They are saved in `~/.config/fellowship/icons` as `dock =`,
+  `launcher =` and `files =`; a missing or unknown value is medium, so files
+  from before read as today's sizes. **Breaking:** code that builds a
+  `Choice` with a struct literal needs `..Default::default()` or `sizes`.
+- Records 0.7.2, which was tagged without a version bump or a changelog entry:
+  `fellowship-ipc` gained a control flag on casts and a portal-scoped
+  `RemoteInput` request (`df1cb6d`).
+
 ## 0.7.1 (2026-12-05)
 
 - Brings 0.7.0's clipboard history and 0.6.1's MIT licensing together on

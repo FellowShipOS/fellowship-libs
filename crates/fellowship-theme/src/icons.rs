@@ -4,7 +4,16 @@
 //!
 //! ```text
 //! set = Papirus
+//! dock = large
+//! launcher = small
+//! files = medium
 //! ```
+//!
+//! The three sizes (Chris, 2026-12-07, FellowshipOS Desktop RC1 G1) say how
+//! big icons are on the dock, in the launcher and in Strider's folders; each
+//! is small, medium or large, and a missing or unknown one is medium, today's
+//! size. What each size means in pixels is the app's own business: the dock
+//! scales as a whole, Strider maps it to a zoom step.
 //!
 //! A set is chosen by its family; where the family has light and dark
 //! variants (Papirus-Dark, breeze-dark, elementary-xfce-dark) the one for the
@@ -30,11 +39,67 @@ pub const DEFAULT_CHAIN: [&str; 3] = ["breeze-dark", "breeze", "hicolor"];
 /// The family used when none is chosen (`assets/icon-theme`).
 pub const DEFAULT_FAMILY: &str = "Fellowship";
 
+/// How big icons are drawn in one place.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash)]
+pub enum Size {
+    Small,
+    #[default]
+    Medium,
+    Large,
+}
+
+impl Size {
+    pub const ALL: [Size; 3] = [Size::Small, Size::Medium, Size::Large];
+
+    /// The word in the file.
+    pub fn key(self) -> &'static str {
+        match self {
+            Size::Small => "small",
+            Size::Medium => "medium",
+            Size::Large => "large",
+        }
+    }
+
+    pub fn from_key(key: &str) -> Option<Size> {
+        Size::ALL.into_iter().find(|s| s.key().eq_ignore_ascii_case(key.trim()))
+    }
+
+    /// The word on screen.
+    pub fn label(self) -> &'static str {
+        match self {
+            Size::Small => "Small",
+            Size::Medium => "Medium",
+            Size::Large => "Large",
+        }
+    }
+
+    /// One of three values, by size.
+    pub fn pick<T>(self, small: T, medium: T, large: T) -> T {
+        match self {
+            Size::Small => small,
+            Size::Medium => medium,
+            Size::Large => large,
+        }
+    }
+}
+
+/// The icon size for each place that has one.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct Sizes {
+    /// The dock, which grows and shrinks with its icons.
+    pub dock: Size,
+    /// The launcher's app grid and search results.
+    pub launcher: Size,
+    /// The zoom Strider opens a folder at when the folder has none of its own.
+    pub files: Size,
+}
+
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Choice {
     /// The family's folder name (`Papirus`, `breeze`); `None`: the default,
     /// [`DEFAULT_FAMILY`].
     pub set: Option<String>,
+    pub sizes: Sizes,
 }
 
 impl Choice {
@@ -42,8 +107,13 @@ impl Choice {
         let mut choice = Choice::default();
         for line in text.lines() {
             let Some((k, v)) = line.split('#').next().unwrap_or("").split_once('=') else { continue };
-            if k.trim() == "set" {
-                choice.set = Some(v.trim().to_string()).filter(|s| !s.is_empty());
+            let size = Size::from_key(v).unwrap_or_default();
+            match k.trim() {
+                "set" => choice.set = Some(v.trim().to_string()).filter(|s| !s.is_empty()),
+                "dock" => choice.sizes.dock = size,
+                "launcher" => choice.sizes.launcher = size,
+                "files" => choice.sizes.files = size,
+                _ => {}
             }
         }
         choice
@@ -53,6 +123,12 @@ impl Choice {
         let mut out = String::from("# Chosen in Settings → Personalization → Icons.\n");
         if let Some(s) = &self.set {
             out.push_str(&format!("set = {s}\n"));
+        }
+        // Medium is what a missing line means, so only the others are written.
+        for (key, size) in [("dock", self.sizes.dock), ("launcher", self.sizes.launcher), ("files", self.sizes.files)] {
+            if size != Size::Medium {
+                out.push_str(&format!("{key} = {}\n", size.key()));
+            }
         }
         out
     }
@@ -314,9 +390,42 @@ mod tests {
 
     #[test]
     fn a_choice_reads_and_writes_back_the_same() {
-        let c = Choice { set: Some("Papirus".into()) };
+        let c = Choice { set: Some("Papirus".into()), ..Default::default() };
         assert_eq!(Choice::parse(&c.to_text()), c);
         assert_eq!(Choice::parse(&Choice::default().to_text()), Choice::default());
+    }
+
+    #[test]
+    fn sizes_read_and_write_back_the_same() {
+        let c = Choice {
+            set: Some("Papirus".into()),
+            sizes: Sizes { dock: Size::Large, launcher: Size::Small, files: Size::Medium },
+        };
+        let text = c.to_text();
+        assert_eq!(Choice::parse(&text), c);
+        // Medium is left out: it's what a missing line means.
+        assert!(text.contains("dock = large") && text.contains("launcher = small") && !text.contains("files"));
+    }
+
+    #[test]
+    fn a_file_from_before_sizes_reads_as_medium() {
+        let c = Choice::parse("# Chosen in Settings → Personalization → Icons.\nset = Papirus\n");
+        assert_eq!(c.set.as_deref(), Some("Papirus"));
+        assert_eq!(c.sizes, Sizes::default());
+        assert_eq!(c.sizes.dock, Size::Medium);
+    }
+
+    #[test]
+    fn an_unknown_size_is_medium() {
+        let c = Choice::parse("dock = huge\nlauncher = LARGE\nfiles =\n");
+        assert_eq!(c.sizes, Sizes { dock: Size::Medium, launcher: Size::Large, files: Size::Medium });
+    }
+
+    #[test]
+    fn pick_follows_the_size() {
+        assert_eq!(Size::Small.pick(32, 40, 52), 32);
+        assert_eq!(Size::Medium.pick(32, 40, 52), 40);
+        assert_eq!(Size::Large.pick(32, 40, 52), 52);
     }
 
     #[test]
@@ -338,13 +447,13 @@ mod tests {
 
     #[test]
     fn a_chosen_set_leads_and_the_default_still_backs_it() {
-        let c = Choice { set: Some("Papirus".into()) };
+        let c = Choice { set: Some("Papirus".into()), ..Default::default() };
         assert_eq!(chain_for(&c, Mode::Dark, &sample()), vec!["Papirus-Dark", "breeze-dark", "breeze", "hicolor"]);
     }
 
     #[test]
     fn a_set_that_is_gone_falls_back_to_the_default() {
-        let c = Choice { set: Some("Faenza".into()) };
+        let c = Choice { set: Some("Faenza".into()), ..Default::default() };
         assert_eq!(chain_for(&c, Mode::Dark, &sample()), DEFAULT_CHAIN.map(String::from).to_vec());
     }
 
@@ -364,7 +473,7 @@ mod tests {
 
     #[test]
     fn breeze_chosen_stays_breeze_with_fellowship_installed() {
-        let c = Choice { set: Some("breeze".into()) };
+        let c = Choice { set: Some("breeze".into()), ..Default::default() };
         assert_eq!(chain_for(&c, Mode::Dark, &with_fellowship())[0], "breeze-dark");
         assert_eq!(chain_for(&c, Mode::Light, &with_fellowship())[0], "breeze");
     }
