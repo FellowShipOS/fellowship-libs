@@ -25,6 +25,8 @@
 
 /// Finding an icon's file in the chosen icon set, by name and context.
 pub mod files;
+/// A different icon for one app, kept apart from the app's `.desktop` file.
+pub mod app_icons;
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};

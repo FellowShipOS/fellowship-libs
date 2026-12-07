@@ -169,6 +169,19 @@ impl IconFiles {
             .map(|e| e.path.clone())
             .or_else(|| self.path(name))
     }
+
+    /// Every icon name with a file in `context`, sorted: Settings offers the
+    /// set's application icons to choose an app's icon from.
+    pub fn names_in(&self, context: Context) -> Vec<String> {
+        let mut names: Vec<String> = self
+            .files
+            .iter()
+            .filter(|(_, entries)| entries.iter().any(|e| e.context == context))
+            .map(|(name, _)| name.clone())
+            .collect();
+        names.sort();
+        names
+    }
 }
 
 /// Whether an icon file is a drawing (SVG) rather than a picture.
@@ -289,6 +302,19 @@ mod tests {
         let icons = IconFiles::load_from_roots(&["Fellowship".into()], &[home, system], &root.join("none"));
         assert_eq!(icons.path("org.example.App"), Some(mine.clone()));
         assert_eq!(icons.path(mine.to_str().unwrap()), Some(mine));
+        let _ = std::fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn the_app_icons_of_a_chain_by_name() {
+        let root = scratch("names");
+        put(&root, "Fellowship/scalable/apps/firefox.svg");
+        put(&root, "Fellowship/scalable/places/folder.svg");
+        put(&root, "breeze-dark/apps/48/accessories-calculator.svg");
+        put(&root, "breeze-dark/apps/48/firefox.svg");
+        let icons = IconFiles::load_from_roots(&["Fellowship".into(), "breeze-dark".into()], std::slice::from_ref(&root), &root.join("none"));
+        assert_eq!(icons.names_in(Context::Apps), ["accessories-calculator", "firefox"]);
+        assert_eq!(icons.names_in(Context::Places), ["folder"]);
         let _ = std::fs::remove_dir_all(root);
     }
 }
