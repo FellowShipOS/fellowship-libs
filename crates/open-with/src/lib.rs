@@ -2,10 +2,14 @@
 //! default, shared by Strider and Westlight. GIO keeps the list and the
 //! defaults (`mimeapps.list`), so the GTK file dialogs and other file
 //! managers agree with both.
+//!
+//! An icon chosen for an app in Settings → Icons → App icons
+//! (`fellowship_theme::icons::app_icons`) comes before the app's own.
 
 use std::cell::RefCell;
 use std::collections::HashMap;
 
+use fellowship_theme::icons::app_icons::{self, AppIcons};
 use gio::prelude::*;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -16,7 +20,7 @@ pub struct App {
     pub icon: Vec<String>,
 }
 
-fn app(info: &gio::AppInfo) -> Option<App> {
+fn app(info: &gio::AppInfo, chosen: &AppIcons) -> Option<App> {
     let id = info.id()?.to_string();
     let icon = match info.icon() {
         Some(i) => match i.downcast::<gio::ThemedIcon>() {
@@ -25,9 +29,16 @@ fn app(info: &gio::AppInfo) -> Option<App> {
         },
         None => Vec::new(),
     };
-    let mut icon = icon;
-    icon.push("application-x-executable".into());
-    Some(App { id, name: info.display_name().to_string(), icon })
+    Some(with_chosen(App { id, name: info.display_name().to_string(), icon }, chosen))
+}
+
+/// The app's chosen icon first, then its own, then a plain one.
+fn with_chosen(mut app: App, chosen: &AppIcons) -> App {
+    if let Some(mine) = chosen.get(&app.id) {
+        app.icon.insert(0, mine.to_string());
+    }
+    app.icon.push("application-x-executable".into());
+    app
 }
 
 /// For one type: its default app first, then the others that open it.
@@ -46,6 +57,8 @@ impl Cache {
         if let Some(found) = self.0.borrow().get(mime) {
             return found.clone();
         }
+        let chosen = app_icons::load();
+        let app = |info: &gio::AppInfo| app(info, &chosen);
         let default = gio::AppInfo::default_for_type(mime, false).as_ref().and_then(app);
         let mut others: Vec<App> = gio::AppInfo::recommended_for_type(mime).iter().filter_map(app).collect();
         for extra in gio::AppInfo::all_for_type(mime).iter().filter_map(app) {
@@ -66,7 +79,8 @@ impl Cache {
 
 /// Every app a person would see in a launcher, by name.
 pub fn all() -> Vec<App> {
-    let mut list: Vec<App> = gio::AppInfo::all().iter().filter(|a| a.should_show()).filter_map(app).collect();
+    let chosen = app_icons::load();
+    let mut list: Vec<App> = gio::AppInfo::all().iter().filter(|a| a.should_show()).filter_map(|a| app(a, &chosen)).collect();
     list.sort_by_key(|a| a.name.to_lowercase());
     list.dedup_by(|a, b| a.id == b.id);
     list
@@ -100,4 +114,21 @@ pub fn type_of(path: &std::path::Path) -> String {
         .unwrap_or_default();
     let (guess, _) = gio::content_type_guess(Some(path), &data);
     gio::content_type_get_mime_type(&guess).map(|m| m.to_string()).unwrap_or_else(|| guess.to_string())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_chosen_icon_comes_first() {
+        let chosen = AppIcons::parse("vlc.desktop = /home/sam/.local/share/icons/fellowship-app-icons/vlc-1.png\n");
+        let vlc = App { id: "vlc.desktop".into(), name: "VLC".into(), icon: vec!["vlc".into()] };
+        assert_eq!(
+            with_chosen(vlc, &chosen).icon,
+            ["/home/sam/.local/share/icons/fellowship-app-icons/vlc-1.png", "vlc", "application-x-executable"]
+        );
+        let kate = App { id: "org.kde.kate.desktop".into(), name: "Kate".into(), icon: vec!["kate".into()] };
+        assert_eq!(with_chosen(kate, &chosen).icon, ["kate", "application-x-executable"]);
+    }
 }

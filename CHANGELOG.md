@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.9.0 (2026-12-07)
+
+- `fellowship-theme`: `icons::app_icons`, a different icon for one app
+  (FellowshipOS Desktop RC1 G2). The list is kept in
+  `~/.config/fellowship/app-icons` as `<desktop id> = <icon name or picture
+  path>`, never in a copy of the app's `.desktop` file. `keep_picture` copies a
+  chosen PNG or SVG into `~/.local/share/icons/fellowship-app-icons/` under a
+  new name each time; `forget_picture` deletes one of those once no app uses it.
+- `fellowship-theme`: `IconFiles::names_in(context)` lists the icon names a
+  chain has in a context, for choosing an app's icon from the set.
+- `open-with`: an app's chosen icon comes before its own, so Strider's and
+  Westlight's Open With show it. `open-with` now depends on `fellowship-theme`.
+
 ## 0.8.0 (2026-12-07)
 
 - `fellowship-theme`: icon sizes (FellowshipOS Desktop RC1 G1,
