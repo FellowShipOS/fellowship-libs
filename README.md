@@ -25,7 +25,7 @@ Take a crate from a release tag, never a branch:
 
 ```toml
 [dependencies]
-natural-order = { git = "https://github.com/slackerchris/fellowship-libs", tag = "v0.4.0" }
+natural-order = { git = "https://github.com/FellowShipOS/fellowship-libs", tag = "v0.4.0" }
 ```
 
 and commit your `Cargo.lock`, which records the tag's commit.
