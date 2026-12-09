@@ -8,8 +8,13 @@
 //! item has an `.trashinfo` file recording where it came from and when, which
 //! is what Restore reads.
 
+use std::ffi::CString;
+use std::os::fd::{AsRawFd, FromRawFd, OwnedFd};
+use std::os::unix::ffi::OsStrExt;
 use std::os::unix::fs::MetadataExt;
 use std::path::{Path, PathBuf};
+
+const RENAME_NOREPLACE: libc::c_uint = 1;
 
 /// One item in a trash: the file in `files/` and its record in `info/`.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -63,6 +68,103 @@ fn top_of_disk(path: &Path) -> Option<PathBuf> {
     Some(top)
 }
 
+fn euid() -> u32 {
+    unsafe { libc::geteuid() }
+}
+
+/// Open or create a private `0o700` directory under `parent_fd` without
+/// following symlinks, verifying ownership and tightening permissions
+/// fail-closed (SR-04).
+fn open_private_subdir(parent_fd: libc::c_int, name: &str) -> std::io::Result<OwnedFd> {
+    let cname = CString::new(name).map_err(|_| std::io::Error::new(std::io::ErrorKind::InvalidInput, "invalid name"))?;
+    let mk = unsafe { libc::mkdirat(parent_fd, cname.as_ptr(), 0o700) };
+    if mk != 0 {
+        let err = std::io::Error::last_os_error();
+        if err.raw_os_error() != Some(libc::EEXIST) {
+            return Err(err);
+        }
+    }
+    let flags = libc::O_RDONLY | libc::O_DIRECTORY | libc::O_NOFOLLOW | libc::O_CLOEXEC;
+    let raw = unsafe { libc::openat(parent_fd, cname.as_ptr(), flags) };
+    if raw < 0 {
+        return Err(std::io::Error::last_os_error());
+    }
+    // SAFETY: `raw` is a valid, newly opened file descriptor owned by us.
+    let fd = unsafe { OwnedFd::from_raw_fd(raw) };
+    let mut st: libc::stat = unsafe { std::mem::zeroed() };
+    if unsafe { libc::fstat(fd.as_raw_fd(), &mut st) } != 0 {
+        return Err(std::io::Error::last_os_error());
+    }
+    if (st.st_mode & libc::S_IFMT) != libc::S_IFDIR {
+        return Err(std::io::Error::new(std::io::ErrorKind::InvalidInput, "trash path is not a directory"));
+    }
+    if st.st_uid != euid() {
+        return Err(std::io::Error::new(std::io::ErrorKind::PermissionDenied, "trash directory is owned by another user"));
+    }
+    if (st.st_mode & 0o077) != 0 {
+        if unsafe { libc::fchmod(fd.as_raw_fd(), 0o700) } != 0 {
+            return Err(std::io::Error::last_os_error());
+        }
+        let mut after: libc::stat = unsafe { std::mem::zeroed() };
+        if unsafe { libc::fstat(fd.as_raw_fd(), &mut after) } != 0 {
+            return Err(std::io::Error::last_os_error());
+        }
+        if (after.st_mode & 0o077) != 0 {
+            return Err(std::io::Error::new(std::io::ErrorKind::PermissionDenied, "could not tighten trash directory permissions"));
+        }
+    }
+    Ok(fd)
+}
+
+/// Prepare a per-disk `.Trash-<uid>` directory safely via `openat` with
+/// `O_NOFOLLOW | O_DIRECTORY`, rejecting symlinks, other users' directories,
+/// and untightenable permissions (SR-04).
+fn prepare_per_disk_trash(top: &Path, trash_name: &str) -> std::io::Result<PathBuf> {
+    let ctop = CString::new(top.as_os_str().as_bytes())
+        .map_err(|_| std::io::Error::new(std::io::ErrorKind::InvalidInput, "invalid mount path"))?;
+    let top_raw = unsafe { libc::open(ctop.as_ptr(), libc::O_RDONLY | libc::O_DIRECTORY | libc::O_CLOEXEC) };
+    if top_raw < 0 {
+        return Err(std::io::Error::last_os_error());
+    }
+    let top_fd = unsafe { OwnedFd::from_raw_fd(top_raw) };
+    let trash_fd = open_private_subdir(top_fd.as_raw_fd(), trash_name)?;
+    let _files_fd = open_private_subdir(trash_fd.as_raw_fd(), "files")?;
+    let _info_fd = open_private_subdir(trash_fd.as_raw_fd(), "info")?;
+    Ok(top.join(trash_name))
+}
+
+/// Atomically move `from` to `to` without replacing an existing destination
+/// (`renameat2(..., RENAME_NOREPLACE)` on Linux, with atomic `hard_link`
+/// fallback for files only; never falls back to replacing `rename`, SR-05).
+fn rename_noreplace(from: &Path, to: &Path) -> std::io::Result<()> {
+    let c_from = CString::new(from.as_os_str().as_bytes())
+        .map_err(|_| std::io::Error::new(std::io::ErrorKind::InvalidInput, "invalid source path"))?;
+    let c_to = CString::new(to.as_os_str().as_bytes())
+        .map_err(|_| std::io::Error::new(std::io::ErrorKind::InvalidInput, "invalid destination path"))?;
+    let rc = unsafe {
+        libc::syscall(
+            libc::SYS_renameat2,
+            libc::AT_FDCWD,
+            c_from.as_ptr(),
+            libc::AT_FDCWD,
+            c_to.as_ptr(),
+            RENAME_NOREPLACE,
+        )
+    };
+    if rc == 0 {
+        return Ok(());
+    }
+    let err = std::io::Error::last_os_error();
+    match err.raw_os_error() {
+        Some(libc::EEXIST) => Err(std::io::Error::new(std::io::ErrorKind::AlreadyExists, err)),
+        Some(libc::ENOSYS | libc::EINVAL | libc::EOPNOTSUPP) => {
+            std::fs::hard_link(from, to)?;
+            std::fs::remove_file(from)
+        }
+        _ => Err(err),
+    }
+}
+
 /// Where an item goes, and how its record names its old place: home items
 /// by absolute path, per-disk items relative to the disk's top.
 fn trash_for(path: &Path) -> Result<(PathBuf, PathBuf), String> {
@@ -74,14 +176,8 @@ fn trash_for(path: &Path) -> Result<(PathBuf, PathBuf), String> {
         return Ok((home, path.to_path_buf()));
     }
     let top = top_of_disk(path).ok_or_else(|| format!("{} can't be moved to the Trash.", path.display()))?;
-    let trash = top.join(format!(".Trash-{}", uid()));
-    for sub in ["files", "info"] {
-        std::fs::create_dir_all(trash.join(sub)).map_err(|_| no_trash(path))?;
-    }
-    {
-        use std::os::unix::fs::PermissionsExt;
-        let _ = std::fs::set_permissions(&trash, std::fs::Permissions::from_mode(0o700));
-    }
+    let trash_name = format!(".Trash-{}", uid());
+    let trash = prepare_per_disk_trash(&top, &trash_name).map_err(|_| no_trash(path))?;
     let relative = path.strip_prefix(&top).map(Path::to_path_buf).unwrap_or_else(|_| path.to_path_buf());
     Ok((trash, relative))
 }
@@ -156,13 +252,18 @@ pub fn trash(path: &Path) -> Result<Trashed, String> {
             let _ = std::fs::remove_file(&info);
             return Err(no_trash(path));
         }
-        return match std::fs::rename(path, &file) {
-            Ok(()) => Ok(Trashed { original: path.to_path_buf(), file, info }),
+        match rename_noreplace(path, &file) {
+            Ok(()) => return Ok(Trashed { original: path.to_path_buf(), file, info }),
+            Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => {
+                // Another process placed `file` concurrently; release our claim and try next suffix.
+                let _ = std::fs::remove_file(&info);
+                continue;
+            }
             Err(e) => {
                 let _ = std::fs::remove_file(&info);
-                Err(format!("\u{201c}{name}\u{201d} couldn't be moved to the Trash: {e}"))
+                return Err(format!("\u{201c}{name}\u{201d} couldn't be moved to the Trash: {e}"));
             }
-        };
+        }
     }
     unreachable!()
 }
@@ -195,7 +296,17 @@ pub fn restore(item: &Trashed) -> Result<PathBuf, String> {
     if let Some(parent) = item.original.parent() {
         std::fs::create_dir_all(parent).map_err(|e| format!("{}: {e}", parent.display()))?;
     }
-    std::fs::rename(&item.file, &item.original).map_err(|e| format!("Couldn't restore {}: {e}", item.original.display()))?;
+    rename_noreplace(&item.file, &item.original).map_err(|e| {
+        if e.kind() == std::io::ErrorKind::AlreadyExists {
+            format!(
+                "\u{201c}{}\u{201d} can't be restored: something with that name is already in {}.",
+                item.original.file_name().map(|n| n.to_string_lossy()).unwrap_or_default(),
+                item.original.parent().map(|p| p.display().to_string()).unwrap_or_default()
+            )
+        } else {
+            format!("Couldn't restore {}: {e}", item.original.display())
+        }
+    })?;
     let _ = std::fs::remove_file(&item.info);
     Ok(item.original.clone())
 }
@@ -256,6 +367,78 @@ mod tests {
         assert_ne!(t.file, t2.file);
         assert!(restore(&t2).is_ok() && a.exists());
         assert!(restore(&t).is_err(), "restoring over a newer file is refused");
+        std::fs::remove_dir_all(d).ok();
+    }
+
+    #[test]
+    fn per_disk_trash_rejects_symlink_and_regular_file() {
+        let d = scratch("symlink-reject");
+        let target = d.join("attacker-target");
+        std::fs::create_dir(&target).unwrap();
+        std::os::unix::fs::symlink(&target, d.join(".Trash-1000")).unwrap();
+        let err = prepare_per_disk_trash(&d, ".Trash-1000").unwrap_err();
+        assert!(
+            matches!(err.raw_os_error(), Some(libc::ELOOP | libc::ENOTDIR)),
+            "expected symlink rejection, got: {err:?}"
+        );
+        // Must not create files/ or info/ inside the symlink target.
+        assert!(!target.join("files").exists());
+        assert!(!target.join("info").exists());
+
+        // Also reject a regular file occupying .Trash-<uid>.
+        let reg = d.join(".Trash-1001");
+        std::fs::write(&reg, b"not-a-dir").unwrap();
+        let err = prepare_per_disk_trash(&d, ".Trash-1001").unwrap_err();
+        assert!(
+            matches!(err.raw_os_error(), Some(libc::ENOTDIR)) || err.kind() == std::io::ErrorKind::InvalidInput,
+            "expected non-directory rejection, got: {err:?}"
+        );
+
+        // Also reject a symlink planted inside .Trash-<uid>/files.
+        let trash = d.join(".Trash-1002");
+        std::fs::create_dir(&trash).unwrap();
+        std::os::unix::fs::symlink(&target, trash.join("files")).unwrap();
+        assert!(prepare_per_disk_trash(&d, ".Trash-1002").is_err());
+
+        std::fs::remove_dir_all(d).ok();
+    }
+
+    #[test]
+    fn per_disk_trash_tightens_group_and_world_permissions() {
+        use std::os::unix::fs::PermissionsExt;
+        let d = scratch("perms");
+        let trash = d.join(".Trash-2000");
+        std::fs::create_dir_all(trash.join("files")).unwrap();
+        std::fs::create_dir_all(trash.join("info")).unwrap();
+        for p in [&trash, &trash.join("files"), &trash.join("info")] {
+            std::fs::set_permissions(p, std::fs::Permissions::from_mode(0o777)).unwrap();
+        }
+        let prepared = prepare_per_disk_trash(&d, ".Trash-2000").unwrap();
+        assert_eq!(prepared, trash);
+        for p in [&trash, &trash.join("files"), &trash.join("info")] {
+            let mode = std::fs::symlink_metadata(p).unwrap().permissions().mode() & 0o777;
+            assert_eq!(mode, 0o700, "expected 0700 on {}, got {mode:o}", p.display());
+        }
+        std::fs::remove_dir_all(d).ok();
+    }
+
+    #[test]
+    fn rename_noreplace_never_overwrites_existing_destination() {
+        let d = scratch("noreplace");
+        let src = d.join("src.txt");
+        let dst = d.join("dst.txt");
+        std::fs::write(&src, b"source").unwrap();
+        std::fs::write(&dst, b"keep-me").unwrap();
+        let err = rename_noreplace(&src, &dst).unwrap_err();
+        assert_eq!(err.kind(), std::io::ErrorKind::AlreadyExists);
+        assert_eq!(std::fs::read(&dst).unwrap(), b"keep-me");
+        assert_eq!(std::fs::read(&src).unwrap(), b"source");
+
+        // Moving to a fresh destination succeeds.
+        let fresh = d.join("fresh.txt");
+        rename_noreplace(&src, &fresh).unwrap();
+        assert!(!src.exists());
+        assert_eq!(std::fs::read(&fresh).unwrap(), b"source");
         std::fs::remove_dir_all(d).ok();
     }
 }

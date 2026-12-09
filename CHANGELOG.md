@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.9.1 (2026-12-09)
+
+- `freedesktop-trash`: hardened per-disk `.Trash-<uid>` creation using `mkdirat`
+  + `openat(O_DIRECTORY | O_NOFOLLOW)` with `fstat` ownership verification and
+  fail-closed `fchmod(0o700)` tightening (SR-04).
+- `freedesktop-trash`: replaced check-then-rename in `trash()` and `restore()`
+  with atomic Linux `renameat2(..., RENAME_NOREPLACE)` (falling back only to
+  atomic `hard_link` when unsupported, never replacing `rename`, SR-05).
+
 ## 0.9.0 (2026-12-07)
 
 - `fellowship-theme`: `icons::app_icons`, a different icon for one app
